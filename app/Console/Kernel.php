@@ -13,7 +13,7 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         // $schedule->command('inspire')->hourly();
-        $schedule->command('notify:users')->everyMinute(); //  This will notify user if their trip is coming
+        $schedule->command('app:notify-users')->everyMinute()->withoutOverlapping(); //  This will notify user if their trip is coming
     }
     
     /**

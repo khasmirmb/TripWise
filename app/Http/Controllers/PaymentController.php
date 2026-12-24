@@ -5,410 +5,280 @@ namespace App\Http\Controllers;
 use App\Mail\BookingConfirmation;
 use App\Mail\ReturnBookingConfirmation;
 use App\Models\Booking;
+use App\Models\BookingCargo;
+use App\Models\CargoRate;
 use App\Models\ContactPerson;
+use App\Models\Fares;
 use App\Models\Passenger;
 use App\Models\Payment;
 use App\Models\Schedules;
+use App\Services\PaymentGateway;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
-use thiagoalessio\TesseractOCR\TesseractOCR;
-use Illuminate\Support\Str;
-use Ixudra\Curl\Facades\Curl;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PaymentController extends Controller
 {
     /**
-     * Display the payment page and collect all data.
+     * Validate the passenger form and show the payment page.
      */
     public function payment(Request $request)
     {
-        // Define validation rules for the form fields
+        $passengerCount = session('passenger');
+
+        if (! session('dep_sched_id') || ! $passengerCount) {
+            return redirect()->route('booking.search.show'); // booking session expired
+        }
+
+        // Coming back from a cancelled checkout is a GET: show the summary again.
+        if ($request->isMethod('get') && session('passengers') && session('contactPerson')) {
+            return $this->summary();
+        }
+
         $rules = [
             'contact-person' => 'required|string|max:255',
             'phone' => 'required|regex:/^09\d{9}$/',
             'email' => 'required|email',
             'confirm-email' => 'required|email|same:email',
-            'address' => 'required|string',
+            'address' => 'required|string|max:255',
         ];
-    
-        $passengerCount = session('passenger');
+        $attributes = [];
 
-        $contactPerson = [
-            'name' => ucfirst($request->input('contact-person')),
-            'phone' => $request->input('phone'),
-            'email' => $request->input('email'),
-            'address' => $request->input('address'),
-        ];
-    
-        $passengers = []; // Initialize an array to store passenger data
-    
         for ($x = 1; $x <= $passengerCount; $x++) {
             $rules["firstname{$x}"] = 'required|string|max:255';
             $rules["middlename{$x}"] = 'nullable|string|max:255';
             $rules["lastname{$x}"] = 'required|string|max:255';
             $rules["gender{$x}"] = ['required', Rule::in(['Male', 'Female'])];
-            $rules["birthday{$x}"] = 'required|date';
-    
+            $rules["birthday{$x}"] = 'required|date|before_or_equal:today';
+
             if ($request->has("discountToggle{$x}")) {
                 $rules["dis_type{$x}"] = 'required|string';
                 $rules["id_front{$x}"] = 'required|image';
                 $rules["id_back{$x}"] = 'required|image';
             }
-        }
 
-        $messages = [];
-
-        for ($x = 1; $x <= $passengerCount; $x++) {
-            $messages["firstname{$x}.required"] = "The first name for passenger {$x} is required.";
-            $messages["firstname{$x}.string"] = "The first name for passenger {$x} must be a string.";
-            $messages["middlename{$x}.string"] = "The middle name for passenger {$x} must be a string.";
-            $messages["lastname{$x}.required"] = "The last name for passenger {$x} is required.";
-            $messages["lastname{$x}.string"] = "The last name for passenger {$x} must be a string.";
-            $messages["gender{$x}.required"] = "The gender for passenger {$x} is required.";
-            $messages["gender{$x}.in"] = "The selected gender for passenger {$x} is invalid.";
-            $messages["birthday{$x}.required"] = "The date of birth for passenger {$x} is required.";
-            $messages["birthday{$x}.date"] = "The date of birth for passenger {$x} must be a valid date.";
-        
-            if ($request->has("discountToggle{$x}")) {
-                $messages["dis_type{$x}.required"] = "The discount type for passenger {$x} is required.";
-                $messages["dis_type{$x}.string"] = "The discount type for passenger {$x} must be a string.";
-                $messages["id_front{$x}.required"] = "The front of ID for passenger {$x} is required.";
-                $messages["id_front{$x}.image"] = "The front of ID for passenger {$x} must be an image.";
-                $messages["id_back{$x}.required"] = "The back of ID for passenger {$x} is required.";
-                $messages["id_back{$x}.image"] = "The back of ID for passenger {$x} must be an image.";
+            // Messages then read "The first name for passenger 2 field is required."
+            foreach (['firstname' => 'first name', 'middlename' => 'middle name', 'lastname' => 'last name', 'gender' => 'gender', 'birthday' => 'date of birth', 'dis_type' => 'discount type', 'id_front' => 'front of ID', 'id_back' => 'back of ID'] as $field => $label) {
+                $attributes["{$field}{$x}"] = "{$label} for passenger {$x}";
             }
         }
 
-        $validator = $request->validate($rules, $messages);
-    
-        // Perform image classification and add more validation
+        $request->validate($rules, [], $attributes);
+
+        // Discounts are switched off, so everyone is 'Regular'. The Tesseract ID check that
+        // used to classify Student / Senior / PWD is in git history (commit d89aaa5).
+        $passengers = [];
+
         for ($x = 1; $x <= $passengerCount; $x++) {
-            /*** Disable the Discount
-             if ($request->has("discountToggle{$x}")) {
-                // Get the uploaded image files
-                $idFrontFile = $request->file("id_front{$x}");
-                $idBackFile = $request->file("id_back{$x}");
-    
-
-                // Perform OCR on the images
-                $idFrontText = (new TesseractOCR($idFrontFile))->lang('eng')->run();
-                $idBackText = (new TesseractOCR($idBackFile))->lang('eng')->run();
-    
-                // Initialize the classification based on dis_type
-                $classification = '';
-    
-                // Check for dis_type classifications
-                if ($request->input("dis_type{$x}") === 'Student') {
-                    if (preg_match('/\b\d{4}-\d{4}\b/', $idFrontText) || preg_match('/\b\d{4}-\d{4}\b/', $idBackText)) {
-                        $classification = 'Student';
-                    }
-                } elseif ($request->input("dis_type{$x}") === 'Senior') {
-                    if (stripos($idFrontText, 'senior') !== false || stripos($idBackText, 'senior') !== false) {
-                        $classification = 'Senior';
-                    }
-                } elseif ($request->input("dis_type{$x}") === 'PWD') {
-                    if (stripos($idFrontText, 'disability') !== false || stripos($idBackText, 'disability') !== false) {
-                        $classification = 'PWD';
-                    }
-                }
-
-                if (empty($classification)) {
-                    // If none of the classifications matched, you may handle it as an error
-                    return redirect()->back()->withInput()->withErrors([
-                        "dis_type{$x}" => 'Image does not match the selected discount type.',
-                    ]);
-                }
-    
-                // Store passenger data in the array
-                $passengerData = [
-                    'firstname' => $request->input("firstname{$x}"),
-                    'middlename' => $request->input("middlename{$x}"),
-                    'lastname' => $request->input("lastname{$x}"),
-                    'gender' => $request->input("gender{$x}"),
-                    'birthday' => $request->input("birthday{$x}"),
-                    'classification' => $classification,
-                ];
-    
-                $passengers[] = $passengerData;
-
-            } else { ***/
-                // Handle passengers with no classification (e.g., store them as 'Unclassified')
-                $passengerData = [
-                    'firstname' => ucfirst($request->input("firstname{$x}")),
-                    'middlename' => ucfirst($request->input("middlename{$x}")),
-                    'lastname' => ucfirst($request->input("lastname{$x}")),
-                    'gender' => $request->input("gender{$x}"),
-                    'birthday' => $request->input("birthday{$x}"),
-                    'classification' => 'Regular',
-                ];
-    
-                $passengers[] = $passengerData;
-            // }
+            $passengers[] = [
+                'firstname' => ucfirst($request->input("firstname{$x}")),
+                'middlename' => ucfirst((string) $request->input("middlename{$x}")),
+                'lastname' => ucfirst($request->input("lastname{$x}")),
+                'gender' => $request->input("gender{$x}"),
+                'birthday' => $request->input("birthday{$x}"),
+                'classification' => 'Regular',
+            ];
         }
 
-        // Store in a session Passenger and Contact Person
-        session(['passengers' => $passengers]);
+        session([
+            'passengers' => $passengers,
+            'contactPerson' => [
+                'name' => ucfirst($request->input('contact-person')),
+                'phone' => $request->input('phone'),
+                'email' => $request->input('email'),
+                'address' => $request->input('address'),
+            ],
+        ]);
 
-        session(['contactPerson' => $contactPerson]);
-
-        // Retrieve session variables
-        $trip_type = session('trip_type');
-        $origin = session('origin');
-        $destination = session('destination');
-        $passenger = session('passenger');
-
-        $depart_date = session('depart_date');
-        $return_date = session('return_date');
-        
-        $dep_sched_id = session('dep_sched_id');
-        $dep_sched_type = session('dep_sched_type');
-        $dep_sched_price = session('dep_sched_price');
-
-        $ret_sched_id = session('ret_sched_id');
-        $ret_sched_type = session('ret_sched_type');
-        $ret_sched_price = session('ret_sched_price');
-        
-        return view('booking.payment', compact(
-            'trip_type',
-            'origin',
-            'destination',
-            'depart_date',
-            'return_date',
-            'passenger',
-            'dep_sched_id',
-            'dep_sched_type',
-            'dep_sched_price',
-            'ret_sched_id',
-            'ret_sched_type',
-            'ret_sched_price'
-        ), ['contactPerson' => $contactPerson, 'passengers' => $passengers]);
+        return $this->summary();
     }
 
+    private function summary()
+    {
+        $keys = [
+            'trip_type', 'origin', 'destination', 'depart_date', 'return_date', 'passenger',
+            'dep_sched_id', 'dep_sched_type', 'dep_sched_price',
+            'ret_sched_id', 'ret_sched_type', 'ret_sched_price',
+            'contactPerson', 'passengers',
+        ];
+
+        return view('booking.payment', session()->only($keys) + array_fill_keys($keys, null) + $this->totals() + [
+            'fees' => config('services.payment.fees'),
+        ]);
+    }
 
     /**
-     * Payment Process
+     * Fares are looked up from the database here, never taken from the request or a
+     * previously rendered page, so the amount charged cannot be tampered with.
+     */
+    private function totals(): array
+    {
+        $price = function ($scheduleId, $type) {
+            if (! $scheduleId) {
+                return 0.0; // one-way trips have no return leg
+            }
+
+            $price = Fares::where('ferry_id', Schedules::whereKey($scheduleId)->value('ferry_id'))
+                ->where('type', $type)
+                ->value('price');
+
+            abort_if($price === null, 422, 'Fare not found for the selected trip.');
+
+            return (float) $price;
+        };
+
+        $depart = $price(session('dep_sched_id'), session('dep_sched_type'));
+        $return = $price(session('ret_sched_id'), session('ret_sched_type'));
+        $passengers = session('passengers', []);
+        $rates = ['Student' => 0.10, 'PWD' => 0.20, 'Senior' => 0.20];
+        $cargo = CargoRate::priced(session('cargo'));
+
+        return [
+            'cargo' => $cargo,
+            // Charged per leg: a round trip carries the vehicles and cargo both ways
+            'cargo_total' => $cargo->sum('total') * (session('ret_sched_id') ? 2 : 1),
+            'count_passenger' => count($passengers),
+            'dep_total' => $depart * count($passengers),
+            'ret_total' => $return * count($passengers),
+            'totalDiscount' => collect($passengers)->sum(fn ($p) => ($rates[$p['classification']] ?? 0) * ($depart + $return)),
+        ];
+    }
+
+    /**
+     * Take one vehicle or cargo line off the trip from the payment page.
+     */
+    public function removeCargo(Request $request)
+    {
+        session()->forget('cargo.' . (int) $request->input('rate'));
+
+        return redirect()->route('booking.payment.show');
+    }
+
+    /**
+     * Save the booking, then either finish (over the counter) or hand off to the gateway.
      */
     public function paymentProcess(Request $request)
     {
-        $payment_method = $request->input('payment_method');
-        $ret_total = session('ret_total');
-        $dep_total = session('dep_total');
-        $totalDiscount = session('totalDiscount');
-        
-        $total_amount = ($dep_total + $ret_total) - $totalDiscount;
-        
-        // Adjust the total based on the payment method
-        $service_charge = 0; // Initializing the service charge
+        $request->validate([
+            'payment_method' => ['required', Rule::in(['counter', ...PaymentGateway::METHODS])],
+        ]);
 
-        if ($payment_method === 'gcash') {
-            $service_charge = $total_amount * 0.025;
-            $total_amount += $service_charge; // Increase by 2.5% for 'gcash'
-        } elseif ($payment_method === 'paymaya') {
-            $service_charge = $total_amount * 0.020;
-            $total_amount += $service_charge; // Increase by 2.0% for 'paymaya'
-        } elseif ($payment_method === 'grab_pay') {
-            $service_charge = $total_amount * 0.022;
-            $total_amount += $service_charge; // Increase by 2.2% for 'grab_pay'
-        } elseif ($payment_method === 'card') {
-            $service_charge = $total_amount * 0.035;
-            $total_amount += $service_charge; // Increase by 3.5% for 'card'
+        $method = $request->input('payment_method');
+        $contact = session('contactPerson');
+        $passengers = session('passengers');
+
+        if (! $contact || ! $passengers || ! session('dep_sched_id')) {
+            return redirect()->route('booking.search.show'); // booking session expired
         }
 
-        // Convert the adjusted total_amount to cents
-        $total = intval($total_amount * 100);
+        $totals = $this->totals();
+        $amount = $totals['dep_total'] + $totals['ret_total'] + $totals['cargo_total'] - $totals['totalDiscount'];
+        $service = PaymentGateway::serviceCharge($amount, $method); // 0 for over the counter
 
-        session(['total_amount' => $total_amount]);
-        session(['service_charge' => $service_charge]);
+        // Everything is saved as Pending BEFORE the customer leaves for the gateway, so the
+        // webhook can mark it Paid even if they never come back to the site.
+        [$payment, $bookings] = DB::transaction(function () use ($method, $contact, $passengers, $totals, $amount, $service) {
+            // Retrying after a cancelled checkout: replace the unpaid attempt instead of stacking duplicates.
+            $stale = Payment::where('payment_status', 'Pending')->where('payment_method', '!=', 'Otc')->find(session('payment_id'));
 
-        // If over the counter payment
-        if($payment_method == "counter"){
-
-            $trip_type = session('trip_type');
-            $dep_sched_id = session('dep_sched_id');
-            $dep_sched_type = session('dep_sched_type');
-            $ret_sched_id = session('ret_sched_id');
-            $ret_sched_type = session('ret_sched_type');
-
-            $contactPersonData = session('contactPerson');
-
-            $payment = new Payment();
-            $payment->payment_amount = $total_amount;
-            $payment->depart_total = $dep_total;
-            $payment->return_total = $ret_total;
-            $payment->discount_total = $totalDiscount;
-            $payment->service_total = $service_charge;
-            $payment->payment_date = null;
-            $payment->payment_method = 'Otc';
-            $payment->payment_status = 'Pending';
-
-            $payment->save(); // Save the record to the database
-
-            $paymentId = $payment->id;
-
-            session(['payment_id' => $paymentId]);
-
-            if (!empty($contactPersonData)) {
-                $contactPerson = new ContactPerson();
-                $contactPerson->name = $contactPersonData['name'];
-                $contactPerson->phone = $contactPersonData['phone'];
-                $contactPerson->email = $contactPersonData['email'];
-                $contactPerson->address = $contactPersonData['address'];
-
-                $contactPerson->save(); // Save the record to the database
-
-                $newContactPersonId = $contactPerson->id;
-
-                session(['contact_person_id' => $newContactPersonId]);
+            if ($stale) {
+                PaymentGateway::cancel(session('checkout_id'));
+                $contactIds = $stale->bookings->pluck('contact_person_id');
+                Passenger::whereIn('booking_id', $stale->bookings->pluck('id'))->delete();
+                $stale->bookings()->delete();
+                ContactPerson::whereIn('id', $contactIds)->delete();
+                $stale->delete();
             }
 
-            // Generate random 4 letters
-            $letters = Str::random(4);
-            // Generate random 10 numbers
-            $numbers = Str::random(11);
+            $payment = Payment::create([
+                'payment_amount' => $amount + $service,
+                'depart_total' => $totals['dep_total'],
+                'return_total' => $totals['ret_total'],
+                'discount_total' => $totals['totalDiscount'],
+                'service_total' => $service,
+                'payment_method' => $method === 'counter' ? 'Otc' : ucfirst($method),
+                'payment_status' => 'Pending',
+            ]);
+            $contactPerson = ContactPerson::create($contact);
+            $bookings = [];
+            $vehicles = $totals['cargo']->where('category', 'vehicle')->sum('quantity');
 
-            $referenceNumber = $letters . '-' . $numbers;
-
-            // Check for uniqueness
-            do {
-                $referenceNumber = $letters . '-' . $numbers;
-            } while (Booking::where('reference_number', $referenceNumber)->exists());
-
-            $booking = new Booking();
-            $booking->contact_person_id = $newContactPersonId;
-            $booking->schedule_id = $dep_sched_id;
-            $booking->payment_id = $paymentId;
-            $booking->trip_type = $trip_type;
-            $booking->status = 'Pending';
-            $booking->reference_number = $referenceNumber;
-
-            $booking->save(); // Save the record to the database
-
-            Mail::to($contactPersonData['email'])->send(new BookingConfirmation($booking));
-
-            $newBookingId = $booking->id;
-
-            session(['depart_book_id' => $newBookingId]);
-
-            $passengers = session('passengers');
-
-
-            if (!empty($passengers)) {
-                foreach ($passengers as $passengerData) {
-                    $passenger = new Passenger();
-                    $passenger->first_name = $passengerData['firstname'];
-                    $passenger->middle_name = $passengerData['middlename'];
-                    $passenger->last_name = $passengerData['lastname'];
-                    $passenger->gender = $passengerData['gender'];
-                    $passenger->birthdate = $passengerData['birthday'];
-                    $passenger->accommodation = $dep_sched_type;
-                    $passenger->discount_type = $passengerData['classification'];
-                    $passenger->booking_id = $newBookingId;
-                    
-                    // Save the passenger record to the database
-                    $passenger->save();
-
+            foreach ([['dep_sched_id', 'dep_sched_type'], ['ret_sched_id', 'ret_sched_type']] as [$scheduleKey, $typeKey]) {
+                if (! session($scheduleKey)) {
+                    continue; // one-way trips have no return leg
                 }
-            }
 
+                if ($vehicles) {
+                    // Locking the sailing makes concurrent bookings queue here, so two
+                    // customers cannot both take the last space on the vehicle deck.
+                    $sailing = Schedules::with('ferries')->lockForUpdate()->findOrFail(session($scheduleKey));
+                    $free = $sailing->ferries->vehicle_capacity - BookingCargo::vehiclesOn($sailing->id);
 
-            if ($ret_sched_id) {
-                // Generate random 4 letters
-                $letters = Str::random(4);
-                // Generate random 10 numbers
-                $numbers = Str::random(11);
-                
-                // Check for uniqueness
-                do {
-                    $referenceNumber = $letters . '-' . $numbers;
-                } while (Booking::where('reference_number', $referenceNumber)->exists());
-            
-                $bookingReturn = new Booking();
-                $bookingReturn->contact_person_id = $newContactPersonId;
-                $bookingReturn->schedule_id = $ret_sched_id;
-                $bookingReturn->payment_id = $paymentId;
-                $bookingReturn->trip_type = $trip_type;
-                $bookingReturn->status = 'Pending';
-                $bookingReturn->reference_number = $referenceNumber;
-            
-                $bookingReturn->save(); // Save the record to the database
-
-                Mail::to($contactPersonData['email'])->send(new ReturnBookingConfirmation($bookingReturn));
-
-                $newbookingReturnid = $bookingReturn->id;
-
-                session(['return_book_id' => $newbookingReturnid]);
-
-                if (!empty($passengers)) {
-                    foreach ($passengers as $passengerData) {
-                        $passenger = new Passenger();
-                        $passenger->first_name = $passengerData['firstname'];
-                        $passenger->middle_name = $passengerData['middlename'];
-                        $passenger->last_name = $passengerData['lastname'];
-                        $passenger->gender = $passengerData['gender'];
-                        $passenger->birthdate = $passengerData['birthday'];
-                        $passenger->accommodation = $ret_sched_type;
-                        $passenger->discount_type = $passengerData['classification'];
-                        $passenger->booking_id = $newbookingReturnid;
-                        
-                        // Save the passenger record to the database
-                        $passenger->save();
+                    if ($vehicles > $free) {
+                        throw ValidationException::withMessages(['cargo' => "The vehicle deck on the {$sailing->departure_port} to {$sailing->arrival_port} sailing has room for " . max(0, $free) . ' more. Remove a vehicle or choose another sailing.']);
                     }
                 }
 
+                $booking = Booking::create([
+                    'contact_person_id' => $contactPerson->id,
+                    'schedule_id' => session($scheduleKey),
+                    'payment_id' => $payment->id,
+                    'trip_type' => session('trip_type'),
+                    'status' => 'Pending',
+                    'reference_number' => Booking::newReference(),
+                ]);
+
+                foreach ($passengers as $passenger) {
+                    $booking->passengers()->create([
+                        'first_name' => $passenger['firstname'],
+                        'middle_name' => $passenger['middlename'],
+                        'last_name' => $passenger['lastname'],
+                        'gender' => $passenger['gender'],
+                        'birthdate' => $passenger['birthday'],
+                        'accommodation' => session($typeKey),
+                        'discount_type' => $passenger['classification'],
+                    ]);
+                }
+
+                $booking->cargo()->createMany($totals['cargo']->toArray());
+
+                $bookings[] = $booking;
             }
-            
+
+            return [$payment, $bookings];
+        });
+
+        session([
+            'payment_id' => $payment->id,
+            'contact_person_id' => $bookings[0]->contact_person_id,
+            'depart_book_id' => $bookings[0]->id,
+            'return_book_id' => $bookings[1]->id ?? null,
+            'total_amount' => $amount + $service,
+            'service_charge' => $service,
+        ]);
+
+        if ($method === 'counter') {
+            // Pay-at-the-port bookings get their (pending) confirmation now;
+            // online ones are mailed when the payment settles.
+            foreach ($bookings as $i => $booking) {
+                rescue(fn () => Mail::to($contact['email'])->send($i === 0 ? new BookingConfirmation($booking) : new ReturnBookingConfirmation($booking)));
+            }
+
             return redirect()->route('booking.otc');
         }
-        // If its over the counter payment
-        else{
 
-            $contactPersonData = session('contactPerson');
+        $checkout = PaymentGateway::checkout(
+            $amount + $service,
+            $method,
+            ['type' => 'booking', 'payment_id' => $payment->id],
+            route('booking.success'),
+            route('booking.payment.show'),
+        );
 
-            $data = [
-                'data' => [
-                    'attributes' => [
-                        'billing' => [
-                            'name' => $contactPersonData['name'],
-                            'email' => $contactPersonData['email'],
-                            'phone' => $contactPersonData['phone'],
-                        ],
-                        'line_items' =>[
-    
-                            [
-                                'currency'      => 'PHP',
-                                'amount'        => $total,
-                                'name'          => 'TripWise Fare',
-                                'quantity'      => 1,
-                            ]
-                        
-                        ],
-                        'payment_method_types' => [
-                            $payment_method
-                        ],
-                        'success_url' => 'http://127.0.0.1:8000/booking/success',
-                        'cancel_url' => 'http://127.0.0.1:8000/booking/payment',
-                        'description'   => 'TripWise Fare Booking',
-                        'send_email_receipt' => true,
-                    ],
-                    
-                ]
-            ];
-    
-            $response = Curl::to('https://api.paymongo.com/v1/checkout_sessions')
-            ->withHeader('Content-Type: application/json')
-            ->withHeader('accept: application/json')
-            ->withHeader('Authorization: Basic ' . env('PAYMONGO_SECRET_KEY'))
-            ->withData($data)
-            ->asJson()
-            ->post();
-                            
-            session(['paymongo_session' =>  $response->data->id]);
-    
-            return redirect()->to($response->data->attributes->checkout_url);
+        session(['checkout_id' => $checkout->id]);
 
-        }
+        return redirect()->away($checkout->checkout_url);
     }
-
 }

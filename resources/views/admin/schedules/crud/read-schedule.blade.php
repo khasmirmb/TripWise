@@ -1,148 +1,83 @@
-<!-- Schedule Read Modal -->
-<div id="schedule-read{{$schedule->id}}" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
-    <div class="relative p-4 w-full max-w-4xl max-h-full">
-        <!-- Modal content -->
-        @php
-            use App\Models\Seat;
+{{-- Sailing sheet, one per row of the schedules list. Expects $schedule, $departs, $arrives (Carbon) and $load
+     (booked / available / total / percent, from SchedulesTable::load). --}}
+<dialog id="schedule-read{{ $schedule->id }}" class="modal text-left">
+    <div class="modal-box w-11/12 max-w-2xl">
+        <div class="flex items-start justify-between gap-3">
+            <div>
+                <p class="text-sm text-base-content/60">Sailing</p>
+                <h3 class="font-display text-2xl font-bold tracking-tight tabular-nums">{{ $schedule->schedule_number }}</h3>
+            </div>
+            @include('admin.components.status', ['status' => $schedule->schedule_status])
+        </div>
 
-            $fares = $schedule->ferries->fares;
-            $seatCount = Seat::where('schedule_id', $schedule->id)->count();
-            $seatBooked = Seat::where('schedule_id', $schedule->id)
-            ->where('seat_status', 'booked')
-            ->count();
-            $seatAvailable = Seat::where('schedule_id', $schedule->id)
-            ->where('seat_status', 'available')
-            ->count();
-        @endphp
-        <div class="relative p-4 bg-white rounded-lg shadow dark:bg-gray-800 sm:p-5">
-            <!-- Modal header -->
-            <div class="flex justify-between mb-4 rounded-t sm:mb-5">
-                <div class="text-base sm:text-lg text-gray-900 md:text-xl dark:text-white">
-                    <h3 class="font-semibold ">{{$schedule->schedule_number}}</h3>
-                    <p class="text-sm font-bold">
-                        @if ($schedule->schedule_status == 'In Progress')
-                        <span class="text-yellow-700 dark:text-yellow-300">
-                            {{ $schedule->schedule_status }}
-                        </span>
-                        @elseif ($schedule->schedule_status == 'Canceled')
-                        <span class="text-red-700 dark:text-red-400">
-                            {{ $schedule->schedule_status }}
-                        </span>
-                        @else
-                        <span class="text-green-700 dark:text-green-400">
-                            {{ $schedule->schedule_status }}
-                        </span>
-                        @endif
-                    </p>
-                </div>
+        <div class="mt-5 rounded-xl border border-base-300">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-4">
                 <div>
-                    <button type="button" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 inline-flex dark:hover:bg-gray-600 dark:hover:text-white" data-modal-toggle="schedule-read{{$schedule->id}}">
-                        <svg aria-hidden="true" class="w-5 h-5" fill="currentColor" viewbox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                        </svg>
-                        <span class="sr-only">Close modal</span>
-                    </button>
+                    <p class="text-xs text-base-content/60">From</p>
+                    <p class="font-display text-lg font-bold leading-tight">{{ $schedule->departure_port }}</p>
+                    <p class="mt-2 font-display text-xl font-bold leading-none tabular-nums">{{ $departs->format('g:i A') }}</p>
+                    <p class="mt-1 text-sm text-base-content/70">{{ $departs->format('D, M j, Y') }}</p>
+                </div>
+                @include('livewire.fleet.icon', ['name' => 'arrow', 'class' => 'size-6 text-base-content/40'])
+                <div class="text-right">
+                    <p class="text-xs text-base-content/60">To</p>
+                    <p class="font-display text-lg font-bold leading-tight">{{ $schedule->arrival_port }}</p>
+                    <p class="mt-2 font-display text-xl font-bold leading-none tabular-nums">{{ $arrives->format('g:i A') }}</p>
+                    <p class="mt-1 text-sm text-base-content/70">{{ $arrives->format('D, M j, Y') }}</p>
                 </div>
             </div>
-            <div class="flex justify-center mx-auto my-2">
-                @if ($schedule->ferries->image)
-                    <img class="rounded sm:w-56 sm:h-46 w-36 h-26" src="{{asset('ferries/' . $schedule->ferries->image)}}" alt="{{$schedule->ferries->name}}">
-                @else
-                    <img class="rounded sm:w-56 sm:h-46 w-36 h-26" src="{{asset('ferries/default.png')}}" alt="{{$schedule->ferries->name}}">
-                @endif
-            </div>
-            <div class="flex justify-center mx-auto my-2">
-                <h6 class="text-sm sm:text-base font-semibold text-gray-900 md:text-xl dark:text-white">{{$schedule->ferries->name}}</h6>
-            </div>
-            <div class="mb-2 font-semibold leading-none text-gray-900 dark:text-white space-x-0 sm:space-x-2">
-                Details
-            </div>
-            <div class="w-full grid sm:grid-cols-4 gap-4 mb-4">
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Origin
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$schedule->departure_port}}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Destionation
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$schedule->arrival_port}}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Departure Information
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{ \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time)->format('D, M d, Y g:i a') }}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Arrival Information
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{ \Carbon\Carbon::parse($schedule->arrival_date . ' ' . $schedule->arrival_time)->format('D, M d, Y g:i a') }}
-                    </p>
-                </div>
-                <div class="w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Capacity
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$schedule->ferries->capacity}}
-                    </p>
-                </div>
-                <div class="w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Total Seat
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$seatCount}}
-                    </p>
-                </div>
-                <div class="w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Booked Seat
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$seatBooked}}
-                    </p>
-                </div>
-                <div class="w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Available Seat
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$seatAvailable}}
-                    </p>
-                </div>
-            </div>
-            <div class="mb-2 font-semibold leading-none text-gray-900 dark:text-white space-x-0 sm:space-x-2">
-                Fares
-            </div>
-            <div class="w-full grid sm:grid-cols-{{count($fares)}} gap-4 mb-4">
-                @foreach ($fares as $fare)
-                <div class="w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        {{$fare->type}}
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{"₱" .$fare->price}}
-                    </p>
-                </div>
-                @endforeach
-            </div>
-            <div class="flex justify-between items-center mt-5">
-                <div class="flex items-center space-x-3 sm:space-x-4">
-                    <button type="button" class="py-2.5 px-5 text-sm font-medium text-gray-900 focus:outline-none bg-white rounded-lg border border-gray-200 hover:bg-gray-100 hover:text-teal-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700" data-modal-toggle="schedule-read{{$schedule->id}}">Done</button>
+            <div class="flex items-center gap-3 border-t border-dashed border-base-300 px-4 py-3">
+                <img class="h-10 w-16 rounded-md object-cover" loading="lazy" src="{{ asset('ferries/' . ($schedule->ferries->image ?: 'default.png')) }}" alt="">
+                <div class="min-w-0 text-sm">
+                    <p class="font-semibold">{{ $schedule->ferries->name }}</p>
+                    <p class="text-base-content/60">Carries {{ $schedule->ferries->capacity }} passengers</p>
                 </div>
             </div>
         </div>
+
+        <div class="mt-5">
+            <div class="flex items-baseline justify-between gap-3">
+                <h4 class="font-display text-base font-semibold">Seats</h4>
+                @if ($load['total'])
+                    <p class="text-sm tabular-nums text-base-content/60">{{ $load['percent'] }}% booked</p>
+                @endif
+            </div>
+            @if ($load['total'])
+                <div class="mt-2 h-2 overflow-hidden rounded-full bg-base-300" role="img" aria-label="{{ $load['booked'] }} of {{ $load['total'] }} seats booked">
+                    <div class="h-full rounded-full {{ $load['percent'] >= 85 ? 'bg-accent' : 'bg-primary' }}" style="width: {{ $load['percent'] }}%"></div>
+                </div>
+            @endif
+            <dl class="mt-3 grid grid-cols-3 divide-x divide-base-300 rounded-xl border border-base-300 text-center">
+                @foreach (['On sale' => $load['total'], 'Booked' => $load['booked'], 'Available' => $load['available']] as $label => $number)
+                    <div class="px-2 py-3">
+                        <dt class="text-xs text-base-content/60">{{ $label }}</dt>
+                        <dd class="font-display text-2xl font-bold tabular-nums">{{ $number }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+
+        <div class="mt-5">
+            <h4 class="font-display text-base font-semibold">Fares</h4>
+            <ul class="mt-2 divide-y divide-base-300 rounded-xl border border-base-300 text-sm">
+                @forelse ($schedule->ferries->fares as $fare)
+                    <li class="flex items-baseline justify-between gap-3 px-4 py-2.5">
+                        <span class="font-medium">{{ $fare->type }} <span class="font-normal text-base-content/60">{{ $fare->seats }} seats</span></span>
+                        <span class="font-semibold tabular-nums">₱ {{ number_format($fare->price, 2) }}</span>
+                    </li>
+                @empty
+                    <li class="px-4 py-3 text-base-content/70">This ferry has no fares yet.</li>
+                @endforelse
+            </ul>
+        </div>
+
+        <div class="modal-action">
+            <form method="dialog"><button class="btn btn-ghost">Close</button></form>
+            <a href="{{ route($scope . '.schedule.seats', ['schedule' => $schedule->id]) }}" class="btn btn-outline">View seats</a>
+            @if ($scope === 'admin')
+                <a href="{{ route('admin.schedule.edit', ['schedule' => $schedule->id]) }}" class="btn btn-primary">Edit sailing</a>
+            @endif
+        </div>
     </div>
-</div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

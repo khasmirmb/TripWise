@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Accommodation;
 use App\Models\Booking;
+use App\Models\CargoRate;
 use App\Models\City;
 use App\Models\ContactPerson;
 use App\Models\Fee;
@@ -25,8 +26,8 @@ class AdminController extends Controller
      */
     public function staffIndex()
     {
-        $staffs = User::where('type', 0)->orderBy('id', 'desc')->paginate(10);
-        return view('admin.users.staff', compact('staffs'));
+        // The list itself is the users-table Livewire component (live search, pagination)
+        return view('admin.users.index', ['role' => 'staff']);
     }
 
     /**
@@ -34,8 +35,7 @@ class AdminController extends Controller
      */
     public function adminIndex()
     {
-        $admins = User::where('type', 1)->orderBy('id', 'desc')->paginate(10);
-        return view('admin.users.admin', compact('admins'));
+        return view('admin.users.index', ['role' => 'admin']);
     }
 
     /**
@@ -43,9 +43,8 @@ class AdminController extends Controller
      */
     public function ferryIndex()
     {
-        $ferries = Ferries::with('fares')->orderBy('id', 'desc')->paginate(10);
-        
-        return view('admin.ferries.ferry', compact('ferries'));
+        // The list itself is the FerriesTable Livewire component
+        return view('admin.ferries.ferry');
     }
 
     /**
@@ -53,11 +52,10 @@ class AdminController extends Controller
     */
     public function portIndex()
     {
-        $ports = Ports::orderBy('name', 'asc')->paginate(10);
-
+        // The list itself is the PortsTable Livewire component; the cities fill the add/edit dialogs
         $cities = City::orderBy('city', 'asc')->get();
-        
-        return view('admin.ports.port', compact('ports', 'cities'));
+
+        return view('admin.ports.port', compact('cities'));
     }
 
     /**
@@ -65,10 +63,8 @@ class AdminController extends Controller
     */
     public function scheduleIndex()
     {
-        
-        $schedules = Schedules::orderBy('departure_date')->paginate(10);
-        
-        return view('admin.schedules.schedule', compact('schedules'));
+        // The list itself is the SchedulesTable Livewire component
+        return view('admin.schedules.schedule');
     }
 
     /**
@@ -76,9 +72,8 @@ class AdminController extends Controller
     */
     public function bookingIndex()
     {
-        $bookings = Booking::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('admin.bookings.booking', compact('bookings'));
+        // The rows come from the BookingsTable Livewire component
+        return view('admin.bookings.booking');
     }
 
     /**
@@ -86,9 +81,8 @@ class AdminController extends Controller
     */
     public function messageIndex()
     {
-        $messages = Message::orderBy('created_at', 'desc')->paginate(10);
-
-        return view('admin.messages.message', compact('messages'));
+        // The inbox is the messages-inbox Livewire component
+        return view('admin.messages.message');
     }
 
     /**
@@ -102,7 +96,10 @@ class AdminController extends Controller
 
         $accommodations = Accommodation::all();
 
-        return view('admin.settings.setting', compact('fee', 'accommodations', 'socials'));
+        // null until the cargo migration has been run: the view then leaves the section out
+        $cargoRates = CargoRate::ready() ? CargoRate::orderByDesc('category')->orderBy('price')->get() : null;
+
+        return view('admin.settings.setting', compact('fee', 'accommodations', 'socials', 'cargoRates'));
     }
 
 
@@ -111,9 +108,8 @@ class AdminController extends Controller
     */
     public function paymentIndex()
     {
-        $payments = Payment::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('admin.records.payment', compact('payments'));
+        // Records are Livewire tables shared with the staff pages
+        return view('admin.records.index', ['scope' => 'admin', 'table' => 'payments-table']);
     }
 
     /**
@@ -121,9 +117,7 @@ class AdminController extends Controller
     */
     public function passengerIndex()
     {
-        $passengers = Passenger::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('admin.records.passenger', compact('passengers'));
+        return view('admin.records.index', ['scope' => 'admin', 'table' => 'passengers-table']);
     }
 
     /**
@@ -131,9 +125,7 @@ class AdminController extends Controller
     */
     public function contactIndex()
     {
-        $contacts = ContactPerson::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('admin.records.contact', compact('contacts'));
+        return view('admin.records.index', ['scope' => 'admin', 'table' => 'contacts-table']);
     }
 
 }

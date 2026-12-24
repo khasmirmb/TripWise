@@ -39,25 +39,14 @@ class LoginController extends Controller
         $this->middleware('guest')->except('logout');
     }
 
-    public function login(Request $request)
-    {   
-        $input = $request->all();
-     
-        $this->validate($request, [
-            'email' => 'required|email',
-            'password' => 'required',
-        ]);
-     
-        if(auth()->attempt(array('email' => $input['email'], 'password' => $input['password'])))
-        {
-            if (auth()->user()->type == 'admin') {
-                return redirect()->route('admin.home')->with('message', 'Welcome Back!');
-            }else {
-                return redirect()->route('staff.home')->with('message', 'Welcome Back!');
-            }
-        }else{
-            return back()->withErrors(['email' => 'The provided credentials do not match our records.'])->onlyInput('email');
+    // Hook into the trait's login() instead of replacing it: the trait is what
+    // throttles failed attempts and regenerates the session id after login.
+    protected function authenticated(Request $request, $user)
+    {
+        if ($user->type == 'admin') {
+            return redirect()->route('admin.home')->with('message', 'Welcome Back!');
         }
-          
+
+        return redirect()->route('staff.home')->with('message', 'Welcome Back!');
     }
 }

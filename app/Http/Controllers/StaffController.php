@@ -21,52 +21,13 @@ use Illuminate\Support\Facades\Mail;
 class StaffController extends Controller
 {
 
-    // Search for Schedule
-    public function scheduleSearch(Request $request)
-    {
-        $query = $request->input('query');
-        $schedules = Schedules::query();
-
-        // Search in the related ferry's name
-        $schedules->whereHas('ferries', function ($queryBuilder) use ($query) {
-            $queryBuilder->where('name', 'like', "%$query%");
-        });
-
-        // Search in the departure port
-        $schedules->orWhere('departure_port', 'like', "%$query%");
-
-        // Search in the schedule_status
-        $schedules->orWhere('schedule_status', 'like', "%$query%");
-
-        // Search in the schedule_status
-        $schedules->orWhere('schedule_number', 'like', "%$query%");
-
-        $schedules = $schedules->orderBy('departure_date')->paginate(10);
-
-        return view('staff.schedules.schedule', compact('schedules', 'query'));
-    }
-
-    // Filter for Schedule
-    public function scheduleFilter(Request $request)
-    {
-        $selectedMonths = $request->input('months', []);
-
-        // Fetch schedules based on selected months
-        $schedules = Schedules::when(count($selectedMonths) > 0, function ($query) use ($selectedMonths) {
-            $query->whereIn(DB::raw('MONTH(departure_date)'), $selectedMonths);
-        })->orderBy('departure_date')->paginate(10);
-
-        return view('staff.schedules.schedule', compact('schedules'));
-    }
-
     /**
      * Display the list of bookings.
     */
     public function staffBooking()
     {
-        $bookings = Booking::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('staff.bookings.booking', compact('bookings'));
+        // The rows come from the BookingsTable Livewire component
+        return view('staff.bookings.booking');
     }
 
     // Scheulde Add Form
@@ -102,7 +63,7 @@ class StaffController extends Controller
     {
         $scheduleId = $request->input('schedule_id');
 
-        $schedule = Schedules::find($scheduleId);
+        $schedule = Schedules::findOrFail($scheduleId);
 
         $fares = $schedule->ferries->fares;
 
@@ -126,6 +87,7 @@ class StaffController extends Controller
             'contact-address' => 'required|string|max:255',
 
             // Validation for passenger information
+            'firstname' => 'required|array|min:1',
             'firstname.*' => 'required|string|max:255',
             'middlename.*' => 'nullable|string|max:255',
             'lastname.*' => 'required|string|max:255',
@@ -140,8 +102,8 @@ class StaffController extends Controller
         // Retrieve schedule data
         $schedule = Schedules::findOrFail($request->input('schedule'));
 
-        // Retrieve fare data
-        $fare = Fares::findOrFail($request->input('fare'));
+        // Retrieve fare data (only a fare of this schedule's ferry, or price and class are wrong)
+        $fare = Fares::where('ferry_id', $schedule->ferry_id)->findOrFail($request->input('fare'));
 
         // Retrieve available seats based on schedule_id and class
         $availableSeats = Seat::where('schedule_id', $schedule->id)
@@ -185,15 +147,13 @@ class StaffController extends Controller
         // Get ID
         $contactPersonId = $contactPerson->id;
 
-        // Generate random 4 letters
-        $letters = Str::random(4);
-        // Generate random 10 numbers
-        $numbers = Str::random(11);
-
-        $referenceNumber = $letters . '-' . $numbers;
-
-        // Check for uniqueness
+        // Check for uniqueness (regenerate inside the loop, or a collision never ends)
         do {
+            // Generate random 4 letters
+            $letters = Str::random(4);
+            // Generate random 10 numbers
+            $numbers = Str::random(11);
+
             $referenceNumber = $letters . '-' . $numbers;
         } while (Booking::where('reference_number', $referenceNumber)->exists());
 
@@ -207,8 +167,6 @@ class StaffController extends Controller
 
         $booking->save(); // Save the record to the database
 
-        Mail::to($request->input('contact-email'))->send(new BookingConfirmation($booking));
-        
         // Get ID
         $bookingId = $booking->id;
 
@@ -227,6 +185,13 @@ class StaffController extends Controller
             ]);
 
             $passenger->save(); // Save the record to the database
+        }
+
+        // Sent last and non-fatal: a mail failure used to abort before the passengers were saved
+        try {
+            Mail::to($request->input('contact-email'))->send(new BookingConfirmation($booking));
+        } catch (\Throwable $e) {
+            report($e);
         }
 
         // Redirect back with success message
@@ -250,63 +215,10 @@ class StaffController extends Controller
             ->where('ferry_id', $schedule->ferry_id)
             ->get();
 
-        $passengers = $booking->passengers;
-
-        $accommodation = [];
-
-        foreach ($passengers as $passenger) {
-            $accommodation[] = $passenger->accommodation;
-        }
-
-        $seats = Seat::where('ferry_id', $schedule->ferry_id)
-            ->where('schedule_id', $schedule->id)
-            ->where('class', $accommodation)
-            ->get();
-        
+        // Passengers and their seats are handled by the BookingSeats Livewire component
 
         // Pass the user data to the view for editing
-        return view('staff.bookings.crud.edit-booking', compact('booking', 'schedules', 'fee', 'seats'));
-    }
-
-    public function changeSeat(Request $request)
-    {
-
-        $passengerId = $request->input('passengerId');
-
-        $seatId = $request->input('selectedSeat');
-
-        $passenger = Passenger::find($passengerId);
-
-        if (!$passenger) {
-            return response()->json(['error' => 'No passenger found'], 404);
-        }
-
-        if($passenger->seat_id){
-
-            $seat = Seat::find($passenger->seat_id);
-            if ($seat) {
-                // Update the seat_status to "available"
-                $seat->seat_status = 'available';
-                $seat->save();
-            }
-        }
-
-        $seat = Seat::find($seatId);
-
-        if ($seat) {
-
-            $passenger->seat_id = $seat->id;
-            $passenger->save();
-
-            $seat->seat_status = 'booked';
-            $seat->save();
-        } else {
-            // Handle the case where the seat with the provided seatId was not found
-            return response()->json(['error' => 'Seat not found'], 404);
-        }
-
-        // You can return a success response
-        return response()->json(['message' => 'Seat updated successfully']);
+        return view('staff.bookings.crud.edit-booking', compact('booking', 'schedules', 'fee'));
     }
 
     // Update Booking
@@ -336,20 +248,22 @@ class StaffController extends Controller
             // Clear Passenger Seat if Cancel
             foreach($booking->passengers as $passenger){
 
-                $seat = Seat::find($passenger->seat_id);
+                // seat_id is null until a seat is picked (always for staff-created bookings)
+                if ($passenger->seat_id) {
+                    $seat = Seat::find($passenger->seat_id);
 
-                $seat->seat_status = 'available';
-                $seat->save();
+                    $seat->seat_status = 'available';
+                    $seat->save();
 
-                $passenger = Passenger::find($passenger->id);
+                    $passenger = Passenger::find($passenger->id);
 
-                $passenger->seat_id = null;
-                $passenger->save();
+                    $passenger->seat_id = null;
+                    $passenger->save();
+                }
 
             }
 
             $booking->status = $request->input('booking-status');
-            $booking->status = $request->input('schedule');
 
             // Contact Info
             $booking->contactPerson->name = ucwords($request->input('contact-name'));
@@ -368,7 +282,7 @@ class StaffController extends Controller
             $booking->save();
 
             // Redirect back with success message
-            return redirect()->route('admin.booking')->with('success', 'Booking canceled successfully');
+            return redirect()->route('staff.booking')->with('success', 'Booking canceled successfully');
 
         }
 
@@ -441,30 +355,19 @@ class StaffController extends Controller
         return redirect()->route('staff.booking')->with('success', 'Booking updated successfully');
     }
 
-    // Search for Booking
-    public function bookingSearch(Request $request)
+    // Route staff.generate.pdf points here, but the ticket PDF lives in PdfController
+    public function GeneratePDF(Request $request)
     {
-        $query = $request->input('query');
-        $bookings = Booking::where(function($queryBuilder) use ($query) {
-            $queryBuilder
-                ->where('reference_number', 'like', "%$query%")
-                ->orWhere('status', 'like', "%$query%");
-        })
-        ->orderBy('created_at', 'desc')
-        ->paginate(10);
-
-        return view('staff.bookings.booking', compact('bookings', 'query'));
+        return app(PdfController::class)->GeneratePDF($request);
     }
-
 
     /**
      * Display the list of payment.
     */
     public function paymentIndex()
     {
-        $payments = Payment::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('staff.records.payment', compact('payments'));
+        // Records are Livewire tables shared with the admin pages
+        return view('admin.records.index', ['scope' => 'staff', 'table' => 'payments-table']);
     }
 
     /**
@@ -472,9 +375,7 @@ class StaffController extends Controller
     */
     public function passengerIndex()
     {
-        $passengers = Passenger::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('staff.records.passenger', compact('passengers'));
+        return view('admin.records.index', ['scope' => 'staff', 'table' => 'passengers-table']);
     }
 
     /**
@@ -482,65 +383,7 @@ class StaffController extends Controller
     */
     public function contactIndex()
     {
-        $contacts = ContactPerson::orderBy('created_at', 'desc')->paginate(10);
-        
-        return view('staff.records.contact', compact('contacts'));
+        return view('admin.records.index', ['scope' => 'staff', 'table' => 'contacts-table']);
     }
 
-    // Search for Payment
-    public function paymentSearch(Request $request)
-    {
-        $query = $request->input('query');
-        $payments = Payment::where(function($queryBuilder) use ($query) {
-            $queryBuilder
-                ->where('payment_status', 'like', "%$query%")
-                ->orWhere('payment_method', 'like', "%$query%")
-                ->orWhere('paymongo_id', 'like', "%$query%")
-                ->orWhere('payment_date', 'like', "%$query%")
-                ->orWhere('payment_amount', 'like', "%$query%");
-        })
-        ->orderBy('created_at', 'desc')
-        ->paginate(10);
-
-
-        return view('staff.records.payment', compact('payments', 'query'));
-    }
-
-    // Search for Passenger
-    public function passengerSearch(Request $request)
-    {
-        $query = $request->input('query');
-        $passengers = Passenger::join('bookings', 'passengers.booking_id', '=', 'bookings.id')
-        ->where(function ($queryBuilder) use ($query) {
-            $queryBuilder
-                ->where('passengers.first_name', 'like', "%$query%")
-                ->orWhere('passengers.middle_name', 'like', "%$query%")
-                ->orWhere('passengers.last_name', 'like', "%$query%")
-                ->orWhere('passengers.gender', 'like', "%$query%")
-                ->orWhere('passengers.accommodation', 'like', "%$query%")
-                ->orWhere('bookings.reference_number', 'like', "%$query%");
-        })
-        ->orderBy('passengers.created_at', 'desc')
-        ->paginate(10);
-
-        return view('staff.records.passenger', compact('passengers', 'query'));
-    }
-
-    // Search for Contact
-    public function contactSearch(Request $request)
-    {
-        $query = $request->input('query');
-        $contacts = ContactPerson::where(function($queryBuilder) use ($query) {
-            $queryBuilder
-                ->where('name', 'like', "%$query%")
-                ->orWhere('email', 'like', "%$query%")
-                ->orWhere('phone', 'like', "%$query%")
-                ->orWhere('address', 'like', "%$query%");
-        })
-        ->orderBy('created_at', 'desc')
-        ->paginate(10);
-
-
-        return view('staff.records.contact', compact('contacts', 'query'));
-    }
 }

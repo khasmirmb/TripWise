@@ -9,7 +9,7 @@ class Fares extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['ferry_id', 'type', 'price', 'notes'];
+    protected $fillable = ['ferry_id', 'type', 'price', 'seats', 'fare_image1', 'fare_image2', 'fare_image3'];
     
     // Inverse Relationship
     public function ferries()

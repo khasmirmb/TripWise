@@ -69,6 +69,8 @@
 	</style>
 
 	<body>
+		{{-- The payment covers every leg of the trip, so its breakdown shows the cargo of all of them --}}
+		@php $cargoTotal = $payment->bookings->sum(fn ($leg) => $leg->cargoLines()->sum('total')); @endphp
 		@foreach ($passengers as $passenger)
 		<div class="h-full w-full">
 			<table class="w-full">
@@ -187,6 +189,7 @@
 								<td>
 									<p>Departure:</p>
 									<p>Return:</p>
+									@if ($cargoTotal > 0)<p>Vehicles / Cargo:</p>@endif
 									<p>Discount:</p>
 									<p>Service Charge:</p>
 									<p>Total:</p>
@@ -194,6 +197,7 @@
 								<td>
 									<p>PHP {{$payment->depart_total}}</p>
 									<p>PHP {{$payment->return_total}}</p>
+									@if ($cargoTotal > 0)<p>PHP {{ number_format($cargoTotal, 2) }}</p>@endif
 									<p>PHP {{$payment->discount_total}}</p>
 									<p>PHP {{$payment->service_total}}</p>
 									<p>PHP {{$payment->payment_amount}}</p>
@@ -203,6 +207,27 @@
 					</td>
 				</tr>
 			</table>
+			@if ($booking->cargoLines()->isNotEmpty())
+			<div class="pl-3 pt-3">
+				<p class="text-base font-bold">Vehicles and Cargo</p>
+			</div>
+			<table class="teal-border-table">
+				<tr class="text-sm">
+					<th class="tables-head">Item</th>
+					<th class="tables-head">Quantity</th>
+					<th class="tables-head">Plate Number / Description</th>
+					<th class="tables-head">Amount</th>
+				</tr>
+				@foreach ($booking->cargoLines() as $line)
+				<tr class="text-xs">
+					<td class="tables-data">{{ $line->name }}</td>
+					<td class="tables-data">{{ $line->quantity }}</td>
+					<td class="tables-data">{{ $line->details }}</td>
+					<td class="tables-data">PHP {{ number_format($line->total, 2) }}</td>
+				</tr>
+				@endforeach
+			</table>
+			@endif
 			<table class="guidelines-table pt-5">
 				<tr class="text-sm">
 					<th class="guidelines-head text-left">Travel Guides / Reminders</th>

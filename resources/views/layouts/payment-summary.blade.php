@@ -1,147 +1,56 @@
-<div class="px-4 pt-8">
-    <p class="ml-2 text-xl font-medium text-gray-700 dark:text-white">Trip Summary</p>
-    <p class="ml-2 text-gray-400">Please review your booking details below to ensure accuracy before finalizing.</p>
-      <div class="mt-8 space-y-1 rounded-lg bg-slate-100 dark:bg-gray-700">
-          <div class="bg-teal-600 rounded-t-lg p-3">
-              <p class="text-xl font-medium text-white text-center">Departure Summary</p>
-          </div>
-          <div class="departure-summary px-3 sm:px-6 pb-3">
-              <div class="flex flex-col sm:flex-row">
-                @if ($depart_ferry->image)
-                <img class="m-2 h-32 w-46 rounded-md mx-auto object-cover object-center" src="{{asset('ferries/' . $depart_ferry->image)}}" alt="Ferry Image" />
-                @else
-                <img class="m-2 h-32 w-46 rounded-md mx-auto object-cover object-center" src="{{asset('ferries/default.png')}}" alt="Ferry Image" />
-                @endif
-              <div class="flex w-full flex-col px-4 sm:py-9 pb-2 text-center">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Vessel</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$depart_ferry->name}}</span>
-              </div>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Origin:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$depart_sched->departure_port}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Destination:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$depart_sched->arrival_port}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Departure Date:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("j F Y", strtotime($depart_sched->departure_date))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Arrival Date:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("j F Y", strtotime($depart_sched->arrival_date))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Departure Time:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("g:i a", strtotime($depart_sched->departure_time))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Accommodation:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$dep_sched_type}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Price:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">₱ {{$dep_sched_price}}</span>
-              </div>
-          </div>
-      </div>
-      @if(!is_null($return_date))
-      <div class="mt-4 space-y-1 rounded-lg bg-slate-100 dark:bg-gray-700">
-          <div class="bg-teal-600 rounded-t-lg p-3">
-              <p class="text-xl font-medium text-white text-center">Return Summary</p>
-          </div>
-          <div class="return-summary px-3 sm:px-6 pb-3">
-              <div class="flex flex-col sm:flex-row">
-                @if ($return_ferry->image)
-                <img class="m-2 h-32 w-46 rounded-md mx-auto object-cover object-center" src="{{asset('ferries/' . $return_ferry->image)}}" alt="Ferry Image" />
-                @else
-                <img class="m-2 h-32 w-46 rounded-md mx-auto object-cover object-center" src="{{asset('ferries/default.png')}}" alt="Ferry Image" />
-                @endif
-              <div class="flex w-full flex-col px-4 sm:py-9 pb-2 text-center">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Vessel</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$return_ferry->name}}</span>
-              </div>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Origin:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$return_sched->departure_port}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Destination:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$return_sched->arrival_port}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Departure Date:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("j F Y", strtotime($return_sched->departure_date))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Arrival Date:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("j F Y", strtotime($return_sched->arrival_date))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Departure Time:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("g:i a", strtotime($return_sched->departure_time))}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Accommodation:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$ret_sched_type}}</span>
-              </div>
-              <div class="flex items-center justify-between py-2">
-                  <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Price:</span>
-                  <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">₱ {{$ret_sched_price}}</span>
-              </div>
-          </div>
-      </div>       
-      @endif
-      <div class="mt-4 space-y-1 rounded-lg bg-slate-100 dark:bg-gray-700">
-          <div class="bg-teal-600 rounded-t-lg p-3">
-              <p class="text-xl font-medium text-white text-center">Passenger & Contact Summary</p>
-          </div>
-          <div class="passenger-summary px-3 sm:px-6 pb-3">
-              <div class="contact-person border-b border-gray-300">
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Contact Person:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{ucfirst($contactPerson['name'])}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Email:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$contactPerson['email']}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Contact Number:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$contactPerson['phone']}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Address:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$contactPerson['address']}}</span>
-                  </div>
-              </div>
-              @foreach ($passengers as $passenger)
-              <div class="contact-person @if ($loop->last) @else border-b border-gray-300 @endif">
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Passenger:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">#{{$loop->iteration}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Name:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{ucfirst($passenger['firstname']) . " " . ucfirst(substr($passenger['middlename'], 0, 1)) . " " . ucfirst($passenger['lastname'])}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Gender:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$passenger['gender']}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Birthday:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{date("M d, Y", strtotime($passenger['birthday']))}}</span>
-                  </div>
-                  <div class="flex items-center justify-between py-2">
-                      <span class="text-xs sm:text-base dark:text-gray-400 text-gray-500">Classification:</span>
-                      <span class="text-xs sm:text-base font-semibold text-gray-700 dark:text-white">{{$passenger['classification']}}</span>
-                  </div>
-              </div>
-              @endforeach
-          </div>
-      </div>
+{{-- What is being bought: the sailings as tickets, then who travels. $legs comes from booking/payment.blade.php --}}
+<div class="min-w-0 space-y-8">
+    <div class="space-y-6">
+        @foreach ($legs as $label => [$sched, $type, $price])
+            @include('booking.partials.sailing-ticket', [
+                'sched' => $sched,
+                'label' => $label,
+                'id' => "summary-{$loop->index}",
+                'stub' => ['Accommodation' => $type, 'Fare per passenger' => '₱ ' . number_format($price, 2)],
+            ])
+        @endforeach
+    </div>
+
+    @if ($cargo->isNotEmpty())
+        <section aria-labelledby="cargo-summary">
+            <h2 id="cargo-summary" class="font-display text-xl font-bold tracking-tight">Vehicles and cargo</h2>
+            <p class="mb-3 mt-1 text-sm text-base-content/70">
+                Price per trip{{ is_null($return_date) ? '' : ', charged on both the departure and the return' }}.
+            </p>
+            @include('booking.partials.cargo-list', ['lines' => $cargo, 'removable' => true])
+        </section>
+    @endif
+
+    {{-- The manifest: everyone on the trip, and who we write to --}}
+    <section class="overflow-hidden rounded-3xl border border-base-300 bg-base-100" aria-labelledby="passenger-summary">
+        <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 px-5 pt-5 sm:px-7 sm:pt-6">
+            <h2 id="passenger-summary" class="font-display text-xl font-bold tracking-tight">{{ count($passengers) === 1 ? 'Passenger' : count($passengers) . ' passengers' }}</h2>
+            <a href="{{ route('booking.passenger.show') }}" class="-my-2 inline-flex min-h-11 items-center rounded font-semibold text-primary underline underline-offset-4 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-content">Edit details</a>
+        </div>
+        <ol class="mt-3 divide-y divide-base-300 border-t border-base-300">
+            @foreach ($passengers as $passenger)
+                <li class="flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-base-200 sm:px-7">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-full border-2 border-base-content font-display text-sm font-bold tabular-nums" aria-hidden="true">{{ $loop->iteration }}</span>
+                    <div class="min-w-0 flex-1">
+                        <p class="truncate font-semibold">{{ collect([ucfirst($passenger['firstname']), ucfirst(substr((string) $passenger['middlename'], 0, 1)), ucfirst($passenger['lastname'])])->filter()->implode(' ') }}</p>
+                        <p class="text-sm text-base-content/70">{{ $passenger['gender'] }}, born {{ date('M j, Y', strtotime($passenger['birthday'])) }}</p>
+                    </div>
+                    <p class="shrink-0 text-sm font-medium text-base-content/70">{{ $passenger['classification'] }} fare</p>
+                </li>
+            @endforeach
+        </ol>
+
+        <div class="border-t-2 border-dashed border-base-300 bg-base-200/60 px-5 py-5 sm:px-7" role="group" aria-labelledby="contact-summary">
+            <h3 id="contact-summary" class="font-display text-lg font-bold">Contact person</h3>
+            <p class="mt-0.5 text-sm text-base-content/70">The booking confirmation goes to this email.</p>
+            <dl class="mt-4 grid gap-x-8 gap-y-3 sm:grid-cols-2">
+                @foreach (['Name' => ucfirst($contactPerson['name']), 'Mobile number' => $contactPerson['phone'], 'Email' => $contactPerson['email'], 'Address' => $contactPerson['address']] as $term => $value)
+                    <div class="min-w-0">
+                        <dt class="text-sm text-base-content/60">{{ $term }}</dt>
+                        <dd class="break-words font-semibold">{{ $value }}</dd>
+                    </div>
+                @endforeach
+            </dl>
+        </div>
+    </section>
 </div>

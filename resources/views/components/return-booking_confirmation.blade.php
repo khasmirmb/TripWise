@@ -15,6 +15,8 @@
         <li><strong>Schedule Number:</strong> {{ $booking->schedule->schedule_number }}</li>
     </ul>
 
+    @include('components.booking_cargo')
+
     <p>We appreciate your continued business!</p>
 
     <p>You can use the <strong>Reference Number</strong> to manage your return booking and the <strong>Schedule Number</strong> to check the return trip details. Please keep these details safe for future reference.</p>

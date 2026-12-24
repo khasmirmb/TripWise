@@ -18,10 +18,10 @@ class UserAccess
     
     public function handle(Request $request, Closure $next, $userType)
     {
-        if(auth()->user()->type == $userType){
+        if(auth()->user()?->type === $userType){
             return $next($request);
         }
-          
-        return response()->view('partials.404');
+
+        return response()->view('partials.404', [], 404);
     }
 }

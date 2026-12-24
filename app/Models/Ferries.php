@@ -9,7 +9,7 @@ class Ferries extends Model
 {
     use HasFactory;
 
-    protected $fillable = ['name', 'capacity', 'description', 'image'];
+    protected $fillable = ['name', 'capacity', 'description', 'image', 'upper', 'middle', 'lower', 'vehicle_capacity'];
     
     // Relationship Has Many
     public function schedules()

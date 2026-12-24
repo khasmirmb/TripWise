@@ -17,7 +17,9 @@ class RouteServiceProvider extends ServiceProvider
      *
      * @var string
      */
-    public const HOME = '/home';
+    // '/' sends staff/admin to their dashboard. '/home' sits behind the guest
+    // middleware, which redirects here, so pointing at it looped forever.
+    public const HOME = '/';
 
     /**
      * Define your route model bindings, pattern filters, and other route configuration.

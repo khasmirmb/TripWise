@@ -31,4 +31,11 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'payment' => [
+        // Signs and verifies gateway webhooks (see App\Services\PaymentGateway).
+        'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET') ?: env('APP_KEY'),
+        // Service charge passed on to the customer, per payment method.
+        'fees' => ['gcash' => 0.025, 'paymaya' => 0.020, 'grab_pay' => 0.022, 'card' => 0.035],
+    ],
+
 ];

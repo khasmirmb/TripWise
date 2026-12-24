@@ -6,6 +6,7 @@ use App\Models\Accommodation;
 use App\Models\Fares;
 use App\Models\Ferries;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class AdminFerryController extends Controller
 {
@@ -14,13 +15,13 @@ class AdminFerryController extends Controller
     {
         // Validate the form data
         $validatedData = $request->validate([
-            'ferry_id' => 'required|numeric',
+            'ferry_id' => 'required|numeric|exists:ferries,id',
             'type' => 'required|in:Economy,Aircon,Tourist,Business,Cabin,Suite',
-            'price' => 'required|numeric',
-            'seats' => 'required|numeric',
-            'fare_image1' => 'required|image|mimes:jpeg,png,jpg',
-            'fare_image2' => 'nullable|image|mimes:jpeg,png,jpg',
-            'fare_image3' => 'nullable|image|mimes:jpeg,png,jpg',
+            'price' => 'required|numeric|min:0',
+            'seats' => 'required|integer|min:1',
+            'fare_image1' => 'required|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image2' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image3' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         // Check if a fare with the same type already exists for the ferry
@@ -37,13 +38,13 @@ class AdminFerryController extends Controller
             $ferry = Ferries::find($request->ferry_id);
 
             $fare_image1 = $request->file('fare_image1');
-            $fare_image1Name = $ferry->name . "_" . $request->type ."_1_" .time() . '.' . $fare_image1->getClientOriginalExtension();
+            $fare_image1Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_1_" .time() . '.' . $fare_image1->extension();
             $fare_image1->move(public_path('ferries'), $fare_image1Name);
 
             // Handle file upload (if an image is provided)
             if ($request->hasFile('fare_image2')) {
                 $image = $request->file('fare_image2');
-                $fare_image2Name = $ferry->name . "_" . $request->type ."_2_" .time() . '.' . $fare_image1->getClientOriginalExtension();
+                $fare_image2Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_2_" .time() . '.' . $image->extension();
                 $image->move(public_path('ferries'), $fare_image2Name);
             } else {
                 $fare_image2Name = null; // No image provided
@@ -52,7 +53,7 @@ class AdminFerryController extends Controller
             // Handle file upload (if an image is provided)
             if ($request->hasFile('fare_image3')) {
                 $image = $request->file('fare_image3');
-                $fare_image3Name = $ferry->name . "_" . $request->type ."_3_" .time() . '.' . $fare_image1->getClientOriginalExtension();
+                $fare_image3Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_3_" .time() . '.' . $image->extension();
                 $image->move(public_path('ferries'), $fare_image3Name);
             } else {
                 $fare_image3Name = null; // No image provided
@@ -94,11 +95,11 @@ class AdminFerryController extends Controller
             'id' => 'required|numeric',
             'ferry_id' => 'required|numeric',
             'type' => 'required|in:Economy,Aircon,Tourist,Business,Cabin,Suite',
-            'price' => 'required|numeric',
-            'seats' => 'required|numeric',
-            'fare_image1' => 'nullable|image|mimes:jpeg,png,jpg',
-            'fare_image2' => 'nullable|image|mimes:jpeg,png,jpg',
-            'fare_image3' => 'nullable|image|mimes:jpeg,png,jpg',
+            'price' => 'required|numeric|min:0',
+            'seats' => 'required|integer|min:1',
+            'fare_image1' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image2' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image3' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         if ($validatedData) {
@@ -106,13 +107,27 @@ class AdminFerryController extends Controller
             // Retrieve the fare based on the ferry_id
             $fare = Fares::where('id', $request->id)->first();
 
+            if (!$fare) {
+                return redirect()->back()->withInput()->with('error', 'Fare not found');
+            }
+
             // Update the ferry's capacity
-            $ferry = Ferries::find($request->ferry_id);
+            // (the fare's own ferry, the posted ferry_id is not trusted)
+            $ferry = Ferries::find($fare->ferry_id);
+
+            $existingFare = Fares::where('ferry_id', $fare->ferry_id)
+                                ->where('type', $request->type)
+                                ->where('id', '!=', $fare->id)
+                                ->first();
+
+            if ($existingFare) {
+                return redirect()->back()->withInput()->with('error', 'A fare with the same type already exists for this ferry.');
+            }
 
             // Handle file upload (if an image is provided)
             if ($request->hasFile('fare_image1')) {
                 $fare_image1 = $request->file('fare_image1');
-                $fare_image1Name = $ferry->name . "_" . $request->type ."_1_" .time() . '.' . $fare_image1->getClientOriginalExtension();
+                $fare_image1Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_1_" .time() . '.' . $fare_image1->extension();
                 $fare_image1->move(public_path('ferries'), $fare_image1Name);
                 
                 // Delete the old image if it exists
@@ -130,7 +145,7 @@ class AdminFerryController extends Controller
             // Handle file upload (if an image is provided)
             if ($request->hasFile('fare_image2')) {
                 $fare_image2 = $request->file('fare_image2');
-                $fare_image2Name = $ferry->name . "_" . $request->type ."_2_" .time() . '.' . $fare_image2->getClientOriginalExtension();
+                $fare_image2Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_2_" .time() . '.' . $fare_image2->extension();
                 $fare_image2->move(public_path('ferries'), $fare_image2Name);
                 
                 // Delete the old image if it exists
@@ -148,7 +163,7 @@ class AdminFerryController extends Controller
             // Handle file upload (if an image is provided)
             if ($request->hasFile('fare_image3')) {
                 $fare_image3 = $request->file('fare_image3');
-                $fare_image3Name = $ferry->name . "_" . $request->type ."_3_" .time() . '.' . $fare_image3->getClientOriginalExtension();
+                $fare_image3Name = Str::slug($ferry->name, '_') . "_" . $request->type ."_3_" .time() . '.' . $fare_image3->extension();
                 $fare_image3->move(public_path('ferries'), $fare_image3Name);
                 
                 // Delete the old image if it exists
@@ -176,7 +191,7 @@ class AdminFerryController extends Controller
 
                 if ($ferry) {
                     // Calculate the new capacity based on the sum of all seats for the ferry
-                    $newCapacity = Fares::where('ferry_id', $request->ferry_id)->sum('seats');
+                    $newCapacity = Fares::where('ferry_id', $fare->ferry_id)->sum('seats');
                     $ferry->capacity = $newCapacity;
 
                     // Save the changes to the ferry
@@ -234,21 +249,31 @@ class AdminFerryController extends Controller
     {
         $validate = $request->validate([
             'name' => 'required|string|max:255',
+            'type' => 'array',
+            'price' => 'array',
+            'seats' => 'array',
             'type.*' => 'required|in:Economy,Aircon,Tourist,Business,Cabin,Suite',
-            'price.*' => 'required|numeric',
-            'seats.*' => 'required|integer',
-            'fare_image1.*' => 'required|image|mimes:jpeg,png,jpg',
-            'fare_image2.*' => 'nullable|image|mimes:jpeg,png,jpg',
-            'fare_image3.*' => 'nullable|image|mimes:jpeg,png,jpg',
+            'price.*' => 'required|numeric|min:0',
+            'seats.*' => 'required|integer|min:1',
+            'fare_image1.*' => 'required|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image2.*' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'fare_image3.*' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
             'description' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg',
-            'upper' => 'nullable|image|mimes:jpeg,png,jpg',
-            'middle' => 'nullable|image|mimes:jpeg,png,jpg',
-            'lower' => 'nullable|image|mimes:jpeg,png,jpg',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'upper' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'middle' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'lower' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         if (empty($request->input('type')) || empty($request->input('price')) || empty($request->input('seats'))) {
             return redirect()->back()->withInput()->with('error', 'Please provide at least one fare details for the ferry capacity.');
+        }
+
+        // Every fare row needs its type, price, seats and first image, checked before anything is saved
+        for ($i = 0; $i < count($request->input('type')); $i++) {
+            if (!isset($request->input('type')[$i], $request->input('price')[$i], $request->input('seats')[$i], $request->file('fare_image1')[$i])) {
+                return redirect()->back()->withInput()->with('error', 'Please complete the type, price, seats and first image of every fare.');
+            }
         }
 
         $capacity = array_sum($request->input('seats'));
@@ -262,12 +287,13 @@ class AdminFerryController extends Controller
 
         if ($validate) {
 
-            $ferry_name =$request->input('name');
+            // Only used to build file names
+            $ferry_name = Str::slug($request->input('name'), '_');
 
             // Handle file upload (if an image is provided)
             if ($request->hasFile('image')) {
                 $image = $request->file('image');
-                $imageName = $ferry_name . "_" . time() . '.' . $image->getClientOriginalExtension();
+                $imageName = $ferry_name . "_" . time() . '.' . $image->extension();
                 $image->move(public_path('ferries'), $imageName);
             } else {
                 $imageName = null; // No image provided
@@ -275,7 +301,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('upper')) {
                 $upper = $request->file('upper');
-                $upperName = $ferry_name . "_" . "upperDeck" ."_" .time() . '.' . $upper->getClientOriginalExtension();
+                $upperName = $ferry_name . "_" . "upperDeck" ."_" .time() . '.' . $upper->extension();
                 $upper->move(public_path('ferries'), $upperName);
             } else {
                 $upperName = null;
@@ -283,7 +309,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('middle')) {
                 $middle = $request->file('middle');
-                $middleName = $ferry_name . "_" . "middleDeck" ."_" .time() . '.' . $middle->getClientOriginalExtension();
+                $middleName = $ferry_name . "_" . "middleDeck" ."_" .time() . '.' . $middle->extension();
                 $middle->move(public_path('ferries'), $middleName);
             } else {
                 $middleName = null;
@@ -291,7 +317,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('lower')) {
                 $lower = $request->file('lower');
-                $lowerName = $ferry_name . "_" . "lowerDeck" ."_" .time() . '.' . $lower->getClientOriginalExtension();
+                $lowerName = $ferry_name . "_" . "lowerDeck" ."_" .time() . '.' . $lower->extension();
                 $lower->move(public_path('ferries'), $lowerName);
             } else {
                 $lowerName = null;
@@ -331,7 +357,7 @@ class AdminFerryController extends Controller
                 // Check if fare inputs were provided
                 if (!empty($type) && !empty($price) && !empty($seat) && $request->hasFile('fare_image1')) {
 
-                    $fare_name1 = $ferry_name . "_" . $type . "_1_" . time() . '.' . $fare_image1->getClientOriginalExtension();
+                    $fare_name1 = $ferry_name . "_" . $type . "_1_" . time() . '.' . $fare_image1->extension();
                     $fare_image1->move(public_path('ferries'), $fare_name1);
 
                     // Create a new Fare instance and save it
@@ -344,14 +370,14 @@ class AdminFerryController extends Controller
 
                     // Process and save fare_image2
                     if ($fare_image2) {
-                        $fare_name2 = $ferry_name . "_" . $type . "_2_" . time() . '.' . $fare_image2->getClientOriginalExtension();
+                        $fare_name2 = $ferry_name . "_" . $type . "_2_" . time() . '.' . $fare_image2->extension();
                         $fare_image2->move(public_path('ferries'), $fare_name2);
                         $fare->fare_image2 = $fare_name2;
                     }
 
                     // Process and save fare_image3
                     if ($fare_image3) {
-                        $fare_name3 = $ferry_name . "_" . $type . "_3_" . time() . '.' . $fare_image3->getClientOriginalExtension();
+                        $fare_name3 = $ferry_name . "_" . $type . "_3_" . time() . '.' . $fare_image3->extension();
                         $fare_image3->move(public_path('ferries'), $fare_name3);
                         $fare->fare_image3 = $fare_name3;
                     }
@@ -389,10 +415,11 @@ class AdminFerryController extends Controller
         $validate = $request->validate([
             'name' => 'required|string|max:255',
             'description' => 'nullable|string',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg',
-            'upper' => 'nullable|image|mimes:jpeg,png,jpg',
-            'middle' => 'nullable|image|mimes:jpeg,png,jpg',
-            'lower' => 'nullable|image|mimes:jpeg,png,jpg',
+            'vehicle_capacity' => 'nullable|integer|min:0|max:65535',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'upper' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'middle' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+            'lower' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         if ($validate) {
@@ -402,12 +429,17 @@ class AdminFerryController extends Controller
 
             // Update ferry properties with the validated data
             $ferry->name = $validate['name'];
-            $ferry->description = $validate['description'];
+            $ferry->description = $validate['description'] ?? null;
+
+            // The form only sends it once the cargo migration has added the column
+            if (isset($validate['vehicle_capacity'])) {
+                $ferry->vehicle_capacity = $validate['vehicle_capacity'];
+            }
 
             // Handle image upload (if an image is provided)
             if ($request->hasFile('image')) {
                 $image = $request->file('image');
-                $imageName = $ferry->name . "_" . time() . '.' . $image->getClientOriginalExtension();
+                $imageName = Str::slug($ferry->name, '_') . "_" . time() . '.' . $image->extension();
                 $image->move(public_path('ferries'), $imageName);
 
                 // Delete the old image if it exists
@@ -423,7 +455,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('upper')) {
                 $upper = $request->file('upper');
-                $upperName = $ferry->name . "_" . "upperDeck" ."_" .time() . '.' . $upper->getClientOriginalExtension();
+                $upperName = Str::slug($ferry->name, '_') . "_" . "upperDeck" ."_" .time() . '.' . $upper->extension();
                 $upper->move(public_path('ferries'), $upperName);
 
                 // Delete the old image if it exists
@@ -439,7 +471,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('middle')) {
                 $middle = $request->file('middle');
-                $middleName = $ferry->name . "_" . "middleDeck" ."_" .time() . '.' . $middle->getClientOriginalExtension();
+                $middleName = Str::slug($ferry->name, '_') . "_" . "middleDeck" ."_" .time() . '.' . $middle->extension();
                 $middle->move(public_path('ferries'), $middleName);
 
                 // Delete the old image if it exists
@@ -455,7 +487,7 @@ class AdminFerryController extends Controller
 
             if ($request->hasFile('lower')) {
                 $lower = $request->file('lower');
-                $lowerName = $ferry->name . "_" . "lowerDeck" ."_" .time() . '.' . $lower->getClientOriginalExtension();
+                $lowerName = Str::slug($ferry->name, '_') . "_" . "lowerDeck" ."_" .time() . '.' . $lower->extension();
                 $lower->move(public_path('ferries'), $lowerName);
 
                 // Delete the old image if it exists

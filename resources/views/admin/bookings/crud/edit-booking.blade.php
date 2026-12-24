@@ -1,287 +1,176 @@
+{{-- Edit booking, shared by admin and staff --}}
 @include('admin.partials.header')
 
-    @include('admin.components.navigation')
+    @php
+        $scope = auth()->user()->type;
+        $payment = $booking->payment;
+        $method = strtolower((string) old('payment-method', $payment->payment_method));
+        $departs = \Carbon\Carbon::parse($booking->schedule->departure_date . ' ' . $booking->schedule->departure_time);
+        $section = 'grid gap-x-8 gap-y-4 border-b border-base-300 p-4 last:border-b-0 sm:p-5 lg:grid-cols-[15rem_minmax(0,1fr)]';
+        $chip = 'inline-flex h-11 cursor-pointer select-none items-center rounded-xl border border-base-300 bg-base-100 px-4 text-sm font-medium transition duration-150 ease-out hover:border-base-content/40 active:scale-[.97] peer-checked:border-base-content peer-checked:bg-base-content peer-checked:text-base-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary';
+    @endphp
 
-    @include('admin.components.sidebar')
-    
-        <main class="p-4 md:ml-64 pt-20 border-gray-300 dark:border-gray-600">
-            <div class="rounded-lg mb-4 shadow-md">
-                <div class="relative bg-white dark:bg-gray-800 rounded-lg py-2">
-                    <div class="flex items-start justify-start p-4">
-                        <nav class="flex" aria-label="Breadcrumb">
-                            <ol class="inline-flex items-center space-x-1 md:space-x-3">
-                              <li class="inline-flex items-center">
-                                <a href="{{route('admin.home')}}" class="inline-flex items-center text-sm font-medium text-gray-700 hover:text-teal-600 dark:text-gray-400 dark:hover:text-white">
-                                  <svg class="w-3 h-3 mr-2.5" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-                                    <path d="m19.707 9.293-2-2-7-7a1 1 0 0 0-1.414 0l-7 7-2 2a1 1 0 0 0 1.414 1.414L2 10.414V18a2 2 0 0 0 2 2h3a1 1 0 0 0 1-1v-4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v4a1 1 0 0 0 1 1h3a2 2 0 0 0 2-2v-7.586l.293.293a1 1 0 0 0 1.414-1.414Z"/>
-                                  </svg>
-                                  Home
-                                </a>
-                              </li>
-                              <li>
-                                <div class="flex items-center">
-                                  <svg class="w-3 h-3 text-gray-400 mx-1" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 6 10">
-                                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/>
-                                  </svg>
-                                  <a href="{{route('admin.booking')}}" class="ml-1 text-sm font-medium text-gray-700 hover:text-teal-600 md:ml-2 dark:text-gray-400 dark:hover:text-white">Bookings</a>
-                                </div>
-                              </li>
-                              <li aria-current="page">
-                                <div class="flex items-center">
-                                  <svg class="w-3 h-3 text-gray-400 mx-1" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 6 10">
-                                    <path stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m1 9 4-4-4-4"/>
-                                  </svg>
-                                  <span class="ml-1 text-sm font-medium text-gray-500 md:ml-2 dark:text-gray-400">Edit</span>
-                                </div>
-                              </li>
-                            </ol>
-                        </nav>
-                    </div>
-                    <div class="flex items-center p-4 mb-2 text-base text-blue-800 bg-blue-50 dark:bg-blue-900 dark:text-blue-400" role="alert">
-                        <svg class="flex-shrink-0 inline w-4 h-4 mr-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/>
-                        </svg>
-                        <span class="sr-only">Info</span>
-                        <div class="text-justify">
-                            Fields with red asterisks (<span class="text-red-600">*</span>) are required.
-                        </div>
-                    </div>
-                    <div class="flex items-center p-4 mb-4 text-base text-blue-800 bg-blue-50 dark:bg-blue-900 dark:text-blue-400" role="alert">
-                        <svg class="flex-shrink-0 inline w-4 h-4 mr-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/>
-                        </svg>
-                        <span class="sr-only">Info</span>
-                        <div class="text-justify">
-                            Currently Editing Booking: <strong class="text-red-600">{{$booking->reference_number}}</strong>
-                        </div>
-                    </div>
-                    @if ($booking->payment->payment_status = 'Paid')
-                    <div class="flex items-center p-4 mb-4 text-base text-blue-800 bg-blue-50 dark:bg-blue-900 dark:text-blue-400" role="alert">
-                        <svg class="flex-shrink-0 inline w-4 h-4 mr-3" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" fill="currentColor" viewBox="0 0 20 20">
-                        <path d="M10 .5a9.5 9.5 0 1 0 9.5 9.5A9.51 9.51 0 0 0 10 .5ZM9.5 4a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3ZM12 15H8a1 1 0 0 1 0-2h1v-3H8a1 1 0 0 1 0-2h2a1 1 0 0 1 1 1v4h1a1 1 0 0 1 0 2Z"/>
-                        </svg>
-                        <span class="sr-only">Info</span>
-                        <div class="text-justify">
-                            PayMongo ID: <strong class="font-bold">{{$booking->payment->paymongo_id}}</strong>
-                        </div>
-                    </div>
-                    @endif
-                    <div class="px-4 py-2 mx-auto">
-                        <div class="w-full mb-2">
-                            <div class="relative overflow-x-auto sm:rounded-lg">
-                                <div class="flex-row items-center justify-start p-4 space-y-3 sm:flex sm:space-y-0 sm:space-x-4">
-                                    <h5 class="mr-3 font-semibold dark:text-white">Booking's Passenger</h5>
-                                </div>
-                                <table class="w-full text-sm text-left rtl:text-right text-gray-500 dark:text-gray-400">
-                                    <thead class="text-xs text-gray-700 uppercase bg-gray-50 dark:bg-gray-700 dark:text-gray-400">
-                                        <tr>
-                                            <th scope="col" class="px-6 py-3">
-                                                Name
-                                            </th>
-                                            <th scope="col" class="px-6 py-3">
-                                                Birthday
-                                            </th>
-                                            <th scope="col" class="px-6 py-3">
-                                                Gender
-                                            </th>
-                                            <th scope="col" class="px-6 py-3">
-                                                Accommodation
-                                            </th>
-                                            <th scope="col" class="px-6 py-3">
-                                                Seat
-                                            </th>
-                                            <th scope="col" class="px-6 py-3 text-center">
-                                                Action
-                                            </th>
-                                        </tr>
-                                    </thead>
-                                    <tbody>
-                                        @foreach ($booking->passengers as $passenger)
-                                        <tr class="bg-slate-100 dark:bg-gray-900 border-b dark:border-gray-700">
-                                            <th scope="row" class="px-6 py-4 font-medium text-gray-900 whitespace-nowrap dark:text-white">
-                                                {{ ucfirst($passenger->first_name) . " " . ucfirst(substr($passenger->middle_name, 0, 1)) . " " . ucfirst($passenger->last_name) }}
-                                            </th>
-                                            <td class="px-6 py-4">
-                                                {{ \Carbon\Carbon::parse($passenger->birthdate)->format('M d, Y') }}
-                                            </td>
-                                            <td class="px-6 py-4">
-                                                {{$passenger->gender}}
-                                            </td>
-                                            <td class="px-6 py-4">
-                                                {{$passenger->accommodation}}
-                                            </td>
-                                            <td class="px-6 py-4">
-                                                @if ($passenger->seat_id)
-                                                    {{$passenger->seat->seat_number}}
-                                                @else
-                                                    None
-                                                @endif
-                                            </td>
-                                            <td class="px-6 py-4 flex justify-center space-x-2">
-                                                <button type="button" data-modal-target="change_seat-{{$passenger->id}}" data-modal-toggle="change_seat-{{$passenger->id}}" class="font-medium text-teal-600 dark:text-teal-500 hover:underline">Change Seat</button>
-                                            </td>
-                                        </tr>
-
-                                        @include('admin.bookings.passengers.change-seat')
-
-                                        @endforeach
-                                    </tbody>
-                                </table>
-                            </div>
-                        </div>
-                        <form action="{{route('admin.booking.edit-process' , ['booking' => $booking->id])}}" method="POST">
-                            @csrf
-                            <div class="w-full my-1 sm:my-3">
-                                <h5 class="mr-3 font-semibold dark:text-white">Booking's Details</h5>
-                            </div>
-                            <div class="grid gap-4 sm:grid-cols-2 sm:gap-6 mb-3">
-                                <div class="w-full">
-                                    <label for="booking-status" class="block my-2 text-sm font-medium text-gray-900 dark:text-white">Payment Status<span class="text-red-600">*</span></label>
-                                    <select id="booking-status" name="booking-status" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500">
-                                        <option value="" disabled>Choose a type</option>
-                                        <option value="Pending" {{ old('booking-status', $booking->status) == 'Pending' ? 'selected' : '' }} class="text-yellow-600 dark:text-yellow-300">Pending</option>
-                                        <option value="Canceled" {{ old('booking-status', $booking->status) == 'Canceled' ? 'selected' : '' }} class="text-red-600 dark:text-red-400">Canceled</option>
-                                        <option value="Paid" {{ old('booking-status', $booking->status) == 'Paid' ? 'selected' : '' }} class="text-green-600 dark:text-green-400">Paid</option>
-                                    </select>
-                                    @error('booking-status')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full sm:pt-1.5">
-                                    <label for="trip-type" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Trip Type<span class="text-red-600">*</span></label>
-                                    <input type="text" id="trip-type" aria-label="disabled input" class="mb-6 bg-gray-100 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5 cursor-not-allowed dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-gray-400 dark:focus:ring-teal-500 dark:focus:border-teal-500" value="{{old('trip-type', $booking->trip_type)}}" disabled>
-                                    @error('trip-type')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="w-full my-1 sm:my-3">
-                                <h5 class="mr-3 font-semibold dark:text-white">Booking's Schedule Details</h5>
-                            </div>
-                            <div class="grid gap-4 sm:grid-cols-2 sm:gap-6 mb-3">
-                                <div class="w-full">
-                                    <label for="schedule" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Schedule <span class="text-red-600">*</span></label>
-                                    <select id="schedule" name="schedule" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500">
-                                        <option value="" disabled>Choose a Schedule</option>
-                                        @foreach ($schedules->sortBy('departure_date') as $schedule)
-                                            <option value="{{ $schedule->id }}" {{ old('schedule', $booking->schedule->id) == $schedule->id ? 'selected' : '' }}>
-                                                {{ \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time)->format('M d, Y g:i a') . " - " . $schedule->ferries->name}}
-                                            </option>
-                                        @endforeach
-                                    </select>
-                                    @error('schedule')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="trip" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Trip Info</label>
-                                    <input type="text" id="trip" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" value="{{$booking->schedule->departure_port . " To " . $booking->schedule->arrival_port}}" style="text-transform: capitalize;" readonly>
-                                </div>
-                            </div>
-                            <div class="w-full my-1 sm:my-3">
-                                <h5 class="mr-3 font-semibold dark:text-white">Booking's Contact Details</h5>
-                            </div>
-                            <div class="grid gap-4 sm:grid-cols-2 sm:gap-6 mb-3">
-                                <div class="w-full">
-                                    <label for="contact-name" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Contact Name<span class="text-red-600">*</span></label>
-                                    <input type="text" name="contact-name" id="contact-name" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="Will S Smith" required value="{{old('contact-name', $booking->contactPerson->name)}}" style="text-transform: capitalize;">
-                                    @error('contact-name')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="contact-email" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Contact Email<span class="text-red-600">*</span></label>
-                                    <input type="email" name="contact-email" id="contact-email" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="name@email.com" required value="{{old('contact-email', $booking->contactPerson->email)}}">
-                                    @error('contact-email')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="contact-phone" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Contact Phone<span class="text-red-600">*</span></label>
-                                    <input type="number" name="contact-phone" id="contact-phone" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="09123456789" required value="{{old('contact-phone', $booking->contactPerson->phone)}}">
-                                    @error('contact-phone')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="contact-address" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Contact Address<span class="text-red-600">*</span></label>
-                                    <input type="text" name="contact-address" id="contact-address" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="Will S Smith" required value="{{old('contact-address', $booking->contactPerson->address)}}" style="text-transform: capitalize;">
-                                    @error('contact-address')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="w-full my-1 sm:my-3">
-                                <h5 class="mr-3 font-semibold dark:text-white">Booking's Payment Details</h5>
-                            </div>
-                            <div class="grid gap-4 sm:grid-cols-3 sm:gap-6 mb-3">
-                                <div class="w-full">
-                                    <label for="payment-amount" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Payment Amount<span class="text-red-600">*</span></label>
-                                    <input type="number" name="payment-amount" id="payment-amount" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" value="{{old('payment-amount', $booking->payment->payment_amount)}}" required readonly>
-                                    @error('payment-amount')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="payment-method" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Payment Method<span class="text-red-600">*</span></label>
-                                    <select id="payment-method" name="payment-method" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-500 focus:border-teal-500 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500">
-                                        <option value="" disabled>Choose a Type</option>
-                                        <option value="otc" {{ old('payment-method', $booking->payment->payment_method) == 'OTC' ? 'selected' : '' }}>OTC</option>
-                                        <option value="gcash" {{ old('payment-method', $booking->payment->payment_method) == 'Gcash' ? 'selected' : '' }}>Gcash</option>
-                                        <option value="paymaya" {{ old('payment-method', $booking->payment->payment_method) == 'Paymaya' ? 'selected' : '' }}>Paymaya</option>
-                                        <option value="card" {{ old('payment-method', $booking->payment->payment_method) == 'Card' ? 'selected' : '' }}>Card</option>
-                                        <option value="grab_pay" {{ old('payment-method', $booking->payment->payment_method) == 'Grab_pay' ? 'selected' : '' }}>Grab Pay</option>
-                                    </select>
-                                    @error('payment-method')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                                <div class="w-full">
-                                    <label for="payment-date" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Payment Date<span class="text-red-600">*</span></label>
-                                    <input type="date" name="payment-date" id="payment-date" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" required value="{{old('payment-date', $booking->payment->payment_date)}}">
-                                    @error('payment-date')
-                                    <p class="mt-2 text-sm text-red-600 dark:text-red-500">{{$message}}</p>
-                                    @enderror
-                                </div>
-                            </div>
-                            <div class="flex justify-end items-end">
-                                <button type="submit" class="inline-flex items-center px-5 py-2.5 mt-4 sm:mt-6 text-sm font-medium text-center text-white bg-teal-700 rounded-lg focus:ring-4 focus:ring-teal-200 dark:focus:ring-teal-900 hover:bg-teal-800">
-                                    Update Booking
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
+    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
+        <div class="min-w-0">
+            <a href="{{ route($scope . '.booking') }}" class="mb-2 inline-flex items-center gap-1 text-sm font-medium text-base-content/60 hover:text-base-content">
+                @include('livewire.fleet.icon', ['name' => 'back', 'class' => 'size-4'])
+                Bookings
+            </a>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <h1 class="break-all font-display text-3xl font-bold tracking-tight tabular-nums">{{ $booking->reference_number }}</h1>
+                @include('admin.components.status', ['status' => $booking->status])
             </div>
-        </main>
+            <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-base-content/60">
+                <span>{{ $booking->schedule->departure_port }}</span>
+                @include('livewire.fleet.icon', ['name' => 'arrow', 'class' => 'size-4'])
+                <span class="sr-only">to</span>
+                <span>{{ $booking->schedule->arrival_port }},</span>
+                <span>{{ $departs->format('M j, Y · g:i A') }}, {{ $booking->trip_type }}</span>
+            </p>
+        </div>
+        <a href="{{ route($scope . '.generate.pdf', ['payment' => $payment->id, 'contact' => $booking->contactPerson->id, 'booking' => $booking->id]) }}" class="btn btn-outline">
+            @include('livewire.fleet.icon', ['name' => 'download'])
+            E-ticket
+        </a>
+    </div>
 
-        <script type="module">
-            $(document).ready(function () {
-                var originalScheduleId = $('#schedule').val(); // Assuming you have a hidden input with id 'schedule' to store the original schedule ID
-                var adjustmentMade = false;
-        
-                // Event listener for schedule change
-                $('#schedule').on('change', function () {
-                    var selectedScheduleId = $(this).val();
-                    var paymentAmountInput = $('#payment-amount');
-                    var originalPaymentAmount = parseFloat(paymentAmountInput.val());
-        
-                    // Check if the schedule has changed
-                    var isScheduleChanged = selectedScheduleId !== originalScheduleId;
-        
-                    // Update the payment amount based on the condition, but only once per change
-                    if (isScheduleChanged && !adjustmentMade) {
-                        originalPaymentAmount += {{$fee->rebooking_fee}};
-                        adjustmentMade = true; // Mark that the adjustment has been made
-                    } else if (!isScheduleChanged && adjustmentMade) {
-                        originalPaymentAmount -= {{$fee->rebooking_fee}};
-                        adjustmentMade = false; // Mark that the adjustment has been reverted
-                    }
-        
-                    // Update the value in the payment amount input
-                    paymentAmountInput.val(originalPaymentAmount.toFixed(2));
-                });
+    @include('admin.components.flash')
+
+    <livewire:booking-seats :scope="$scope" :booking-id="$booking->id" />
+
+    <form action="{{ route($scope . '.booking.edit-process', ['booking' => $booking->id]) }}" method="POST" class="space-y-4">
+        @csrf
+
+        <div class="rounded-2xl border border-base-300 bg-base-100">
+            <section class="{{ $section }}">
+                <div>
+                    <h2 class="font-display text-lg font-semibold">Status</h2>
+                    <p class="text-sm text-base-content/60">Cancelling a booking releases its passengers' seats.</p>
+                </div>
+                <fieldset>
+                    <legend class="sr-only">Payment status</legend>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach (['Pending', 'Paid', 'Canceled'] as $status)
+                            <label>
+                                <input type="radio" name="booking-status" value="{{ $status }}" class="peer sr-only" @checked(old('booking-status', $booking->status) == $status)>
+                                <span class="{{ $chip }}">{{ $status }}</span>
+                            </label>
+                        @endforeach
+                    </div>
+                    @error('booking-status') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                </fieldset>
+            </section>
+
+            <section class="{{ $section }}">
+                <div>
+                    <h2 class="font-display text-lg font-semibold">Sailing</h2>
+                    <p class="text-sm text-base-content/60">Moving the booking to another sailing releases its seats and adds the ₱ {{ number_format((float) $fee->rebooking_fee, 2) }} rebooking fee.</p>
+                </div>
+                <label class="form-control w-full sm:max-w-md">
+                    <div class="label"><span class="label-text">Sailing on this route</span></div>
+                    <select id="schedule" name="schedule" @class(['select w-full', 'select-error' => $errors->has('schedule')])>
+                        @foreach ($schedules->sortBy('departure_date') as $schedule)
+                            <option value="{{ $schedule->id }}" @selected(old('schedule', $booking->schedule->id) == $schedule->id)>
+                                {{ \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time)->format('M j, Y · g:i A') . ' - ' . $schedule->ferries->name }}
+                            </option>
+                        @endforeach
+                    </select>
+                    @error('schedule') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                </label>
+            </section>
+
+            <section class="{{ $section }}">
+                <div>
+                    <h2 class="font-display text-lg font-semibold">Contact person</h2>
+                    <p class="text-sm text-base-content/60">Who gets the e-ticket and any change to the sailing.</p>
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Name</span></div>
+                        <input type="text" name="contact-name" id="contact-name" required value="{{ old('contact-name', $booking->contactPerson->name) }}" @class(['input w-full capitalize', 'input-error' => $errors->has('contact-name')])>
+                        @error('contact-name') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Email</span></div>
+                        <input type="email" name="contact-email" id="contact-email" required value="{{ old('contact-email', $booking->contactPerson->email) }}" @class(['input w-full', 'input-error' => $errors->has('contact-email')])>
+                        @error('contact-email') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Phone</span></div>
+                        <input type="text" inputmode="numeric" name="contact-phone" id="contact-phone" placeholder="09123456789" required value="{{ old('contact-phone', $booking->contactPerson->phone) }}" @class(['input w-full', 'input-error' => $errors->has('contact-phone')])>
+                        @error('contact-phone') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </label>
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Address</span></div>
+                        <input type="text" name="contact-address" id="contact-address" required value="{{ old('contact-address', $booking->contactPerson->address) }}" @class(['input w-full capitalize', 'input-error' => $errors->has('contact-address')])>
+                        @error('contact-address') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </label>
+                </div>
+            </section>
+
+            <section class="{{ $section }}">
+                <div>
+                    <h2 class="font-display text-lg font-semibold">Payment</h2>
+                    <p class="text-sm text-base-content/60">The amount is set by the fares and fees; it cannot be typed in.</p>
+                    @if ($payment->payment_status == 'Paid' && $payment->paymongo_id)
+                        <p class="mt-2 text-sm text-base-content/60">Online payment reference <strong class="break-all font-semibold text-base-content">{{ $payment->paymongo_id }}</strong></p>
+                    @endif
+                </div>
+                <div class="grid gap-4 sm:grid-cols-2">
+                    <fieldset class="sm:col-span-2">
+                        <legend class="label"><span class="label-text">Paid with</span></legend>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (\App\Livewire\PaymentsTable::METHODS as $stored => $label)
+                                <label>
+                                    <input type="radio" name="payment-method" value="{{ strtolower($stored) }}" class="peer sr-only" @checked($method === strtolower($stored))>
+                                    <span class="{{ $chip }}">{{ $label }}</span>
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('payment-method') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </fieldset>
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Amount (₱)</span></div>
+                        <input type="number" name="payment-amount" id="payment-amount" class="input w-full !bg-base-200 tabular-nums" value="{{ old('payment-amount', $payment->payment_amount) }}" readonly>
+                    </label>
+                    <label class="form-control w-full">
+                        <div class="label"><span class="label-text">Payment date</span></div>
+                        <input type="date" name="payment-date" id="payment-date" required value="{{ old('payment-date', $payment->payment_date ? \Carbon\Carbon::parse($payment->payment_date)->format('Y-m-d') : '') }}" @class(['input w-full', 'input-error' => $errors->has('payment-date')])>
+                        @error('payment-date') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
+                    </label>
+                </div>
+            </section>
+        </div>
+
+        <div class="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-base-300 bg-base-100 px-4 py-3 shadow-sm">
+            <a href="{{ route($scope . '.booking') }}" class="btn btn-ghost">Cancel</a>
+            <button type="submit" class="btn btn-primary">Update booking</button>
+        </div>
+    </form>
+
+    <script>
+        // Preview of the rebooking fee: added while another schedule is selected, removed when the original is picked again.
+        // The server applies the fee itself when the booking is saved.
+        $(function () {
+            var originalScheduleId = $('#schedule').val();
+            var fee = {{ (float) $fee->rebooking_fee }};
+            var adjustmentMade = false;
+
+            $('#schedule').on('change', function () {
+                var amount = parseFloat($('#payment-amount').val()) || 0;
+                var changed = $(this).val() !== originalScheduleId;
+
+                if (changed && !adjustmentMade) {
+                    amount += fee;
+                    adjustmentMade = true;
+                } else if (!changed && adjustmentMade) {
+                    amount -= fee;
+                    adjustmentMade = false;
+                }
+
+                $('#payment-amount').val(amount.toFixed(2));
             });
-        </script>
+        });
+    </script>
 
 @include('admin.partials.footer')

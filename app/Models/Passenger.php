@@ -11,7 +11,7 @@ class Passenger extends Model
 
     protected $table = 'passengers';
 
-    protected $fillable = ['booking_id', 'first_name', 'middle_name', 'last_name', 'birthdate', 'gender', 'accommodation', 'discount_type'];
+    protected $fillable = ['booking_id', 'first_name', 'middle_name', 'last_name', 'birthdate', 'gender', 'accommodation', 'seat_id', 'discount_type'];
 
     // Inverse Relationship
     public function booking()

@@ -1,4 +1,1 @@
-import './bootstrap';
-import 'flowbite';
-import './darkmode'
-import './flowbite';
+import './app';

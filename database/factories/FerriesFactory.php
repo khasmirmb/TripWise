@@ -20,8 +20,7 @@ class FerriesFactory extends Factory
             'name' => fake()->unique()->name(),
             'description' => fake()->unique()->paragraph($nbSentences = 3, $variableNbSentences = true),
             'capacity' => fake()->numberBetween($min = 800, $max = 1500),
-            'route' => fake()->sentence($nbWords = 6, $variableNbWords = true),
-            'image' => fake()->imageUrl($width = 640, $height = 480, 'cats'),
+            'image' => null,
         ];
     }
 }
