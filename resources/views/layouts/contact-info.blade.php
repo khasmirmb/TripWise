@@ -1,37 +1,28 @@
-<div class="grid gap-4 sm:grid-cols-2 sm:gap-6 rounded-lg py-8 px-6 my-3 bg-gray-100 dark:bg-gray-700">
-    <div class="w-full">
-        <label for="contact-person" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Contact Person<span class="text-red-600">*</span></label>
-        <input type="text" name="contact-person" id="contact-person" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" style="text-transform: capitalize;" placeholder="Full Name" value="{{old('contact-person')}}" required>
-        @error("contact-person")
-            <p class="text-red-600 text-sm mt-2">{{ $message }}</p>
-        @enderror
-    </div>
-    <div class="w-full">
-        <label for="phone" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Mobile Number<span class="text-red-600">*</span></label>
-        <input type="tel" name="phone" id="phone" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="e.g. 09561234567" value="{{old('phone')}}" required>
-        @error("phone")
-            <p class="text-red-600 text-sm mt-2">{{ $message }}</p>
-        @enderror
-    </div>
-    <div class="w-full">
-        <label for="email" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Email Adress<span class="text-red-600">*</span></label>
-        <input type="email" name="email" id="email" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="name@email.com" value="{{old('email')}}" required>
-        @error("email")
-            <p class="text-red-600 text-sm mt-2">{{ $message }}</p>
-        @enderror
-    </div>
-    <div class="w-full">
-        <label for="confirm-email" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Confirm Email Adress<span class="text-red-600">*</span></label>
-        <input type="confirm-email" name="confirm-email" id="confirm-email" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="name@email.com" value="{{old('confirm-email')}}" required>
-        @error("confirm-email")
-            <p class="text-red-600 text-sm mt-2">{{ $message }}</p>
-        @enderror
-    </div>
-    <div class="sm:col-span-2">
-        <label for="address" class="block mb-2 text-sm font-medium text-gray-900 dark:text-white">Address<span class="text-red-600">*</span></label>
-        <input type="text" name="address" id="address" class="bg-gray-50 border border-gray-300 text-gray-900 text-sm rounded-lg focus:ring-teal-600 focus:border-teal-600 block w-full p-2.5 dark:bg-gray-700 dark:border-gray-600 dark:placeholder-gray-400 dark:text-white dark:focus:ring-teal-500 dark:focus:border-teal-500" placeholder="e.g. Zamboanga City, Sta. Catalina" value="{{old('address')}}" style="text-transform: capitalize;" required>
-        @error("address")
-            <p class="text-red-600 text-sm mt-2">{{ $message }}</p>
-        @enderror
-    </div>
+{{-- Contact person fields. $field, $fieldLabel, $fieldInput, $fieldError and $fieldTick come from booking/passenger.blade.php --}}
+@php
+    // [name, label, type, wide, attributes, message when empty, message when malformed]
+    $contactFields = [
+        ['contact-person', 'Contact person', 'text', false, 'autocomplete="name" autocapitalize="words" maxlength="255" placeholder="Full name"', 'Tell us who to contact about this trip.', ''],
+        ['phone', 'Mobile number', 'tel', false, 'autocomplete="tel" inputmode="numeric" pattern="09[0-9]{9}" maxlength="11" title="11 digits starting with 09" placeholder="09561234567"', 'Enter a mobile number we can text.', 'Use 11 digits starting with 09, like 09561234567.'],
+        ['email', 'Email address', 'email', false, 'autocomplete="email" placeholder="name@email.com"', 'Enter the email address for your e-ticket.', 'That does not look like an email address.'],
+        ['confirm-email', 'Confirm email address', 'email', false, 'autocomplete="email" placeholder="name@email.com"', 'Type the email address once more.', 'That does not look like an email address.'],
+        ['address', 'Address', 'text', true, 'autocomplete="street-address" autocapitalize="words" maxlength="255" placeholder="Sta. Catalina, Zamboanga City"', 'Enter your address.', ''],
+    ];
+    // Coming back from the payment step: what was entered for this booking is shown again
+    $saved = session('contactPerson', []);
+    $saved = ['contact-person' => $saved['name'] ?? '', 'confirm-email' => $saved['email'] ?? ''] + $saved;
+@endphp
+<div class="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+    @foreach ($contactFields as [$name, $label, $type, $wide, $attributes, $whenEmpty, $whenMalformed])
+        <div data-field @error($name) data-invalid @enderror class="group/field {{ $wide ? 'sm:col-span-2' : '' }}">
+            <label class="{{ $field }}">
+                <span class="{{ $fieldLabel }}">{{ $label }} <span class="text-error" aria-hidden="true">*</span></span>
+                <input type="{{ $type }}" name="{{ $name }}" value="{{ old($name, $saved[$name] ?? '') }}" required {!! $attributes !!}
+                    data-required="{{ $whenEmpty }}" data-format="{{ $whenMalformed }}" aria-describedby="{{ $name }}-error"
+                    class="{{ $fieldInput }} {{ $type === 'text' ? 'capitalize' : '' }}">
+                {!! $fieldTick !!}
+            </label>
+            <p id="{{ $name }}-error" data-error class="{{ $fieldError }}">@error($name){{ $message }}@enderror</p>
+        </div>
+    @endforeach
 </div>

@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Models\Ferries;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -18,11 +19,14 @@ class SchedulesFactory extends Factory
     {
         
         return [
-            'ferry_id' => fake()->numberBetween($min = 1, $max = 3),
-            'departure_port' => fake()->unique()->country(),
-            'arrival_port' => fake()->unique()->country(),
-            'departure_time' => fake()->dateTime($max = 'now', $timezone = null),
-            'arrival_time' => fake()->dateTime($max = 'now', $timezone = null),
+            'ferry_id' => Ferries::factory(),
+            'departure_port' => fake()->unique()->city() . ' Port',
+            'arrival_port' => fake()->unique()->city() . ' Port',
+            'departure_date' => $date = now()->addDays(fake()->numberBetween(1, 14))->format('Y-m-d'),
+            'arrival_date' => $date,
+            'departure_time' => '08:00',
+            'arrival_time' => '10:00',
+            'schedule_number' => 'S-' . fake()->unique()->numberBetween(100000, 999999),
         ];
     }
 }

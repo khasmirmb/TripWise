@@ -10,6 +10,7 @@ use App\Models\Seat;
 use Carbon\Carbon;
 use DateTime;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use When\When;
 
 class AdminScheduleController extends Controller
@@ -38,15 +39,15 @@ class AdminScheduleController extends Controller
     public function createSchedule(Request $request)
     {
         $validate = $request->validate([
-            'origin' => 'required|different:destination',
-            'destination' => 'required|different:origin',
-            'start_date' => 'required|date_format:m/d/Y',
-            'end_date' => 'required|date_format:m/d/Y|after:start_date',
+            'origin' => 'required|different:destination|exists:ports,name',
+            'destination' => 'required|different:origin|exists:ports,name',
+            'start_date' => 'required|date_format:Y-m-d',
+            'end_date' => 'required|date_format:Y-m-d|after:start_date',
             'departure_time' => 'required|date_format:H:i',
             'arrival_time' => 'required|date_format:H:i',
             'vessel' => 'required|exists:ferries,id',
             'days' => 'required|array|min:1',
-            'days.*' => 'in:mo,tu,we,th,fr,sa,su',
+            'days.*' => 'distinct|in:mo,tu,we,th,fr,sa,su',
         ]);
         
 
@@ -69,9 +70,12 @@ class AdminScheduleController extends Controller
 
             $fares = $ferry->fares;
 
-            if (!$ferry) {
+            if ($fares->isEmpty()) {
                 return redirect()->back()->withInput()->with('error', 'Fares not found.');
             }
+
+            // All or nothing: a conflict on a later date must not leave the earlier dates created
+            DB::beginTransaction();
     
             // Loop through each selected day
             foreach ($days as $selectedDay) {
@@ -96,6 +100,7 @@ class AdminScheduleController extends Controller
                         ->first();
 
                     if ($existingSchedule) {
+                        DB::rollBack();
                         return redirect()->back()->withInput()->with('error', 'Schedule already exists for the selected ferry, date, origin, and destination');
                     }
 
@@ -119,6 +124,7 @@ class AdminScheduleController extends Controller
                     ->exists();
 
                     if ($overlappingSchedules) {
+                        DB::rollBack();
                         return redirect()->back()->withInput()->with('error', 'Overlapping schedule found for the selected ferry, date, and time range');
                     }
 
@@ -207,6 +213,8 @@ class AdminScheduleController extends Controller
                 }
             }
 
+            DB::commit();
+
             return redirect()->route('admin.schedule')->with('success', 'Schedule created successfully');
 
         } else {
@@ -241,9 +249,9 @@ class AdminScheduleController extends Controller
     public function updateSchedule(Request $request, $scheduleId)
     {
         $validate = $request->validate([
-            'origin' => 'required|different:destination',
-            'destination' => 'required|different:origin',
-            'start_date' => 'required|date_format:m/d/Y',
+            'origin' => 'required|different:destination|exists:ports,name',
+            'destination' => 'required|different:origin|exists:ports,name',
+            'start_date' => 'required|date_format:Y-m-d',
             'departure_time' => 'required|date_format:H:i',
             'arrival_time' => 'required|date_format:H:i',
             'vessel' => 'required|exists:ferries,id',
@@ -268,10 +276,20 @@ class AdminScheduleController extends Controller
 
             $schedule = Schedules::find($scheduleId);
 
-            // Check if there are booked seats
-            $bookedSeatsCount = Seat::where('schedule_id', $scheduleId)->where('seat_status', 'booked')->count();
+            if (!$schedule) {
+                return redirect()->back()->with('error', 'Schedule not found.');
+            }
 
-            if ($bookedSeatsCount > 0) {
+            // Check if there are booked seats
+            // (a seat a passenger still points to counts as booked whatever its status says: passengers.seat_id is a restricted FK)
+            $bookedSeatsCount = Seat::where('schedule_id', $scheduleId)
+                ->where(function ($query) {
+                    $query->where('seat_status', 'booked')->orHas('passengers');
+                })
+                ->count();
+
+            // Passengers of an active booking may not have picked a seat yet, they lock the schedule too
+            if ($bookedSeatsCount > 0 || $schedule->bookings()->where('status', '!=', 'Canceled')->exists()) {
                 // If there are booked seats, you can only modify schedule_status
                 if ($request->filled('schedule_status') && $request->input('schedule_status') != $schedule->schedule_status) {
                     // Update schedule_status if it's different
@@ -291,7 +309,7 @@ class AdminScheduleController extends Controller
             $schedule->departure_port = $origin;
             $schedule->arrival_port = $destination;
             $schedule->schedule_status = $schedule_status;
-            $schedule->departure_date = Carbon::createFromFormat('m/d/Y', $departure_date);
+            $schedule->departure_date = $departure_date; // validated as Y-m-d
 
             // Convert departure and arrival times to Carbon instances
             $departureTime = Carbon::createFromFormat('H:i', $departure_time);
@@ -301,7 +319,7 @@ class AdminScheduleController extends Controller
             if ($arrivalTime->lt($departureTime)) {
                 $schedule->arrival_date = Carbon::parse($departure_date)->addDay()->format('Y-m-d');
             } else {
-                $schedule->arrival_date = Carbon::createFromFormat('m/d/Y', $departure_date);;
+                $schedule->arrival_date = $departure_date;
             }
 
             $schedule->departure_time = $departure_time;
@@ -379,10 +397,19 @@ class AdminScheduleController extends Controller
         }
     
         // Check if there are booked seats for the schedule
-        $bookedSeatsCount = Seat::where('schedule_id', $schedule->id)->where('seat_status', 'booked')->count();
+        $bookedSeatsCount = Seat::where('schedule_id', $schedule->id)
+            ->where(function ($query) {
+                $query->where('seat_status', 'booked')->orHas('passengers');
+            })
+            ->count();
     
         if ($bookedSeatsCount > 0) {
             return redirect()->back()->with('error', 'Cannot delete schedule. There are booked seats for the schedule.');
+        }
+
+        // bookings.schedule_id is a restricted FK, even a canceled booking blocks the delete
+        if ($schedule->bookings()->exists()) {
+            return redirect()->back()->with('error', 'Cannot delete schedule. There are bookings for the schedule.');
         }
     
         // Delete all seats with the specified schedule_id

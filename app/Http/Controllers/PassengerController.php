@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\Passenger;
 use App\Models\Schedules;
-use App\Models\Seat;
 use Illuminate\Http\Request;
 
 class PassengerController extends Controller
@@ -29,14 +28,6 @@ class PassengerController extends Controller
         $destination = session('destination');
         $passenger = session('passenger');
 
-        $depart_date = old('depart_depart_valid', $request->input('depart_depart_valid'));
-        $return_date = old('return_depart_valid', $request->input('return_depart_valid'));
-
-        session([
-            'depart_date' => $depart_date,
-            'return_date' => $return_date,
-        ]);
-        
         $dep_sched_id = session('dep_sched_id');
         $dep_sched_type = session('dep_sched_type');
         $dep_sched_price = session('dep_sched_price');
@@ -44,6 +35,19 @@ class PassengerController extends Controller
         $ret_sched_id = session('ret_sched_id');
         $ret_sched_type = session('ret_sched_type');
         $ret_sched_price = session('ret_sched_price');
+
+        // The dates come from the selected schedules, not from the form: the payment
+        // page charges the return leg only when return_date is set
+        $depSchedule = Schedules::find($dep_sched_id);
+        $retSchedule = Schedules::find($ret_sched_id);
+
+        $depart_date = $depSchedule ? date("j F Y", strtotime($depSchedule->departure_date)) : null;
+        $return_date = $retSchedule ? date("j F Y", strtotime($retSchedule->departure_date)) : null;
+
+        session([
+            'depart_date' => $depart_date,
+            'return_date' => $return_date,
+        ]);
 
         if($depart_date){
 
@@ -67,59 +71,6 @@ class PassengerController extends Controller
         }
     
     }
-
-    public function storeOneInfo(Request $request)
-    {
-        $scheduleId = $request->input('scheduleId');
-        $scheduleType = $request->input('scheduleType');
-        $schedulePrice = $request->input('schedulePrice');
-
-        // Store the data in the session
-        session([
-            'dep_sched_id' => $scheduleId,
-            'dep_sched_type' => $scheduleType,
-            'dep_sched_price' => $schedulePrice,
-        ]);
-    }
-    public function storeRoundInfo(Request $request)
-    {
-        $scheduleId = $request->input('scheduleId');
-        $scheduleType = $request->input('scheduleType');
-        $schedulePrice = $request->input('schedulePrice');
-
-        // Store the data in the session
-        session([
-            'ret_sched_id' => $scheduleId,
-            'ret_sched_type' => $scheduleType,
-            'ret_sched_price' => $schedulePrice,
-        ]);
-    }
-
-    public function updateSeat(Request $request)
-    {
-        $passengerId = $request->input('passengerId');
-        $seatId = $request->input('selectedSeat');
-
-        $seat = Seat::find($seatId);
-
-        if ($seat) {
-            // Update the passenger's seat_number in the database
-            $passenger = Passenger::find($passengerId);
-            $passenger->seat_id = $seat->id;
-            $passenger->save();
-        
-            // Update the seat_status to 'booked'
-            $seat->seat_status = 'booked';
-            $seat->save();
-        } else {
-            // Handle the case where the seat with the provided seatId was not found
-            return response()->json(['error' => 'Seat not found'], 404);
-        }
-
-        // You can return a success response
-        return response()->json(['message' => 'Seat updated successfully']);
-    }
-    
 
     /**
      * Show the form for creating a new resource.

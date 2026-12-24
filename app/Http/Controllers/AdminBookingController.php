@@ -15,6 +15,7 @@ use App\Models\Seat;
 use Carbon\Carbon;
 use Illuminate\Support\Str;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 
 class AdminBookingController extends Controller
@@ -31,69 +32,17 @@ class AdminBookingController extends Controller
 
         $schedule = $booking->schedule;
 
-        $schedules = Schedules::where('departure_port', $schedule->departure_port)
+        $schedules = Schedules::with('ferries')->where('departure_port', $schedule->departure_port)
             ->where('arrival_port', $schedule->arrival_port)
             ->where('ferry_id', $schedule->ferry_id)
             ->get();
 
-        $passengers = $booking->passengers;
-
-        $accommodation = [];
-
-        foreach ($passengers as $passenger) {
-            $accommodation[] = $passenger->accommodation;
-        }
-
-        $seats = Seat::where('ferry_id', $schedule->ferry_id)
-            ->where('schedule_id', $schedule->id)
-            ->where('class', $accommodation)
-            ->get();
-        
+        // Passengers and their seats are handled by the BookingSeats Livewire component
 
         // Pass the user data to the view for editing
-        return view('admin.bookings.crud.edit-booking', compact('booking', 'schedules', 'fee', 'seats'));
+        return view('admin.bookings.crud.edit-booking', compact('booking', 'schedules', 'fee'));
     }
 
-    public function changeSeat(Request $request)
-    {
-
-        $passengerId = $request->input('passengerId');
-
-        $seatId = $request->input('selectedSeat');
-
-        $passenger = Passenger::find($passengerId);
-
-        if (!$passenger) {
-            return response()->json(['error' => 'No passenger found'], 404);
-        }
-
-        if($passenger->seat_id){
-
-            $seat = Seat::find($passenger->seat_id);
-            if ($seat) {
-                // Update the seat_status to "available"
-                $seat->seat_status = 'available';
-                $seat->save();
-            }
-        }
-
-        $seat = Seat::find($seatId);
-
-        if ($seat) {
-
-            $passenger->seat_id = $seat->id;
-            $passenger->save();
-
-            $seat->seat_status = 'booked';
-            $seat->save();
-        } else {
-            // Handle the case where the seat with the provided seatId was not found
-            return response()->json(['error' => 'Seat not found'], 404);
-        }
-
-        // You can return a success response
-        return response()->json(['message' => 'Seat updated successfully']);
-    }
     // Update Booking
     public function updateBooking(Request $request, $bookingId)
     {
@@ -121,6 +70,11 @@ class AdminBookingController extends Controller
             // Clear Passenger Seat if Cancel
             foreach($booking->passengers as $passenger){
 
+                // Passengers who never picked a seat have nothing to free
+                if (!$passenger->seat_id) {
+                    continue;
+                }
+
                 $seat = Seat::find($passenger->seat_id);
 
                 $seat->seat_status = 'available';
@@ -134,7 +88,6 @@ class AdminBookingController extends Controller
             }
 
             $booking->status = $request->input('booking-status');
-            $booking->status = $request->input('schedule');
 
             // Contact Info
             $booking->contactPerson->name = ucwords($request->input('contact-name'));
@@ -259,6 +212,10 @@ class AdminBookingController extends Controller
 
         $schedule = Schedules::find($scheduleId);
 
+        if (!$schedule) {
+            return response()->json(['fares' => []]);
+        }
+
         $fares = $schedule->ferries->fares;
 
         return response()->json(['fares' => $fares]);
@@ -281,6 +238,11 @@ class AdminBookingController extends Controller
             'contact-address' => 'required|string|max:255',
 
             // Validation for passenger information
+            // (one entry per passenger in every list, they are read by the same index below)
+            'firstname' => 'required|array|min:1',
+            'lastname' => 'required|array|size:' . count((array) $request->input('firstname')),
+            'birthday' => 'required|array|size:' . count((array) $request->input('firstname')),
+            'gender' => 'required|array|size:' . count((array) $request->input('firstname')),
             'firstname.*' => 'required|string|max:255',
             'middlename.*' => 'nullable|string|max:255',
             'lastname.*' => 'required|string|max:255',
@@ -298,6 +260,10 @@ class AdminBookingController extends Controller
         // Retrieve fare data
         $fare = Fares::findOrFail($request->input('fare'));
 
+        if ($fare->ferry_id != $schedule->ferry_id) {
+            return redirect()->back()->withInput()->with('error', 'The selected fare does not belong to the ferry of the selected schedule.');
+        }
+
         // Retrieve available seats based on schedule_id and class
         $availableSeats = Seat::where('schedule_id', $schedule->id)
         ->where('class', $fare->type)
@@ -307,7 +273,15 @@ class AdminBookingController extends Controller
         // Check if there are enough available seats for the total number of passengers
         $totalPassengers = count($request->input('firstname'));
 
-        if (count($availableSeats) < $totalPassengers) {
+        // Passengers already booked here who have not picked a seat yet still need one
+        $unseatedPassengers = Passenger::whereNull('seat_id')
+            ->where('accommodation', $fare->type)
+            ->whereHas('booking', function ($query) use ($schedule) {
+                $query->where('schedule_id', $schedule->id)->where('status', '!=', 'Canceled');
+            })
+            ->count();
+
+        if (count($availableSeats) - $unseatedPassengers < $totalPassengers) {
             // Redirect back with an error message
             return redirect()->back()->withInput()->with('error', 'Not enough available seats for the selected schedule and fare type.');
         }
@@ -325,6 +299,9 @@ class AdminBookingController extends Controller
         $payment->payment_method = ucfirst($request->input('payment-method'));
         $payment->payment_status = 'Paid';
 
+        // Payment, contact, booking and passengers are saved together or not at all
+        DB::beginTransaction();
+
         $payment->save(); // Save the record to the database
         // Get ID
         $paymentId = $payment->id;
@@ -340,15 +317,13 @@ class AdminBookingController extends Controller
         // Get ID
         $contactPersonId = $contactPerson->id;
 
-        // Generate random 4 letters
-        $letters = Str::random(4);
-        // Generate random 10 numbers
-        $numbers = Str::random(11);
-
-        $referenceNumber = $letters . '-' . $numbers;
-
         // Check for uniqueness
         do {
+            // Generate random 4 letters
+            $letters = Str::random(4);
+            // Generate random 10 numbers
+            $numbers = Str::random(11);
+
             $referenceNumber = $letters . '-' . $numbers;
         } while (Booking::where('reference_number', $referenceNumber)->exists());
 
@@ -361,8 +336,6 @@ class AdminBookingController extends Controller
         $booking->reference_number = $referenceNumber;
 
         $booking->save(); // Save the record to the database
-
-        Mail::to($request->input('contact-email'))->send(new BookingConfirmation($booking));
         
         // Get ID
         $bookingId = $booking->id;
@@ -371,10 +344,10 @@ class AdminBookingController extends Controller
         foreach ($request->input('firstname') as $index => $firstname) {
             $passenger = new Passenger([
                 'first_name' => ucfirst($firstname),
-                'middle_name' => ucfirst($request->input('middlename')[$index]),
-                'last_name' => ucfirst($request->input('lastname')[$index]),
-                'birthdate' => $request->input('birthday')[$index],
-                'gender' => $request->input('gender')[$index],
+                'middle_name' => ucfirst($request->input('middlename.' . $index) ?? ''),
+                'last_name' => ucfirst($request->input('lastname.' . $index) ?? ''),
+                'birthdate' => $request->input('birthday.' . $index),
+                'gender' => $request->input('gender.' . $index),
                 'accommodation' => $fare->type,
                 'seat_id' => null,
                 'discount_type' => 'Regular',
@@ -382,6 +355,15 @@ class AdminBookingController extends Controller
             ]);
 
             $passenger->save(); // Save the record to the database
+        }
+
+        DB::commit();
+
+        // Sent once everything is saved; a mail failure must not fail a booking that is already paid
+        try {
+            Mail::to($request->input('contact-email'))->send(new BookingConfirmation($booking));
+        } catch (\Throwable $e) {
+            report($e);
         }
 
         // Redirect back with success message

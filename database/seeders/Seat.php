@@ -2,57 +2,44 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Schedules;
+use App\Models\Seat as SeatModel;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Faker\Factory as Faker;
 
 class Seat extends Seeder
 {
     /**
-     * Run the database seeds.
+     * Give every schedule that has no seats yet one seat per fare seat of its ferry,
+     * numbered like AdminSeatController::createAllSeats (first letter of the class + counter).
      */
     public function run(): void
     {
-        $faker = Faker::create();
+        $now = now();
 
-        $ferries = DB::table('ferries')->get();
+        DB::transaction(function () use ($now) {
+            foreach (Schedules::doesntHave('seats')->with('ferries.fares')->get() as $schedule) {
+                $seats = [];
 
-        foreach ($ferries as $ferry) {
-            
-            $schedules = DB::table('schedules')->where('ferry_id', $ferry->id)->get();
-
-            $capacity = $ferry->capacity;
-
-            // Calculate the capacity for each class
-            $economyCapacity = $capacity / 2;
-            $airconCapacity = $capacity / 2;
-
-            foreach ($schedules as $schedule) {
-                // Generate seat numbers for "Economy" class (e.g., 'Economy 1', 'Economy 2', ...)
-                for ($i = 1; $i <= $economyCapacity; $i++) {
-                    // Create a seat entry in the 'seats' table for "Economy" class
-                    DB::table('seats')->insert([
-                        'ferry_id' => $ferry->id,
-                        'schedule_id' => $schedule->id,
-                        'seat_number' => 'E' . $i,
-                        'class' => 'Economy',
-                        'seat_status' => 'available',
-                    ]);
+                foreach ($schedule->ferries->fares as $fare) {
+                    for ($i = 1; $i <= $fare->seats; $i++) {
+                        $seats[] = [
+                            'ferry_id' => $schedule->ferry_id,
+                            'schedule_id' => $schedule->id,
+                            'seat_number' => $fare->type[0] . $i,
+                            'class' => $fare->type,
+                            'seat_status' => 'available',
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
                 }
 
-                // Generate seat numbers for "Aircon" class (e.g., 'Aircon 1', 'Aircon 2', ...)
-                for ($i = 1; $i <= $airconCapacity; $i++) {
-                    // Create a seat entry in the 'seats' table for "Aircon" class
-                    DB::table('seats')->insert([
-                        'ferry_id' => $ferry->id,
-                        'schedule_id' => $schedule->id,
-                        'seat_number' => 'A' . $i,
-                        'class' => 'Aircon',
-                        'seat_status' => 'available',
-                    ]);
+                // Chunked to stay under SQLite's bound-parameter limit
+                foreach (array_chunk($seats, 100) as $chunk) {
+                    SeatModel::insert($chunk);
                 }
             }
-        }
+        });
     }
 }

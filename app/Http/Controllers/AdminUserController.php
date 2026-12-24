@@ -6,12 +6,13 @@ use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AdminUserController extends Controller
 {
     public function addUserForm()
     {
-        return view('admin.users.crud.add-user');
+        return view('admin.users.crud.form', ['user' => null]);
     }
 
     public function createUser(Request $request)
@@ -25,7 +26,7 @@ class AdminUserController extends Controller
             'password' => 'required|min:8|confirmed',
             'type' => 'required|in:0,1',
             'address' => 'nullable|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         if ($validate) {
@@ -43,7 +44,8 @@ class AdminUserController extends Controller
             // Handle image upload if provided
             if ($request->hasFile('image')) {
                 $image = $request->file('image');
-                $imageName = $request->input('firstname') . '_' . $request->input('lastname') . "_" . time() . '.' . $image->getClientOriginalExtension();
+                // Extension from the file content: a client filename ending in .php would be executable under public/
+                $imageName = Str::slug($request->input('firstname') . '_' . $request->input('lastname'), '_') . "_" . time() . '.' . $image->extension();
                 $image->move(public_path('profile'), $imageName);
                 $user->image = $imageName;
             }
@@ -52,9 +54,9 @@ class AdminUserController extends Controller
     
             // Redirect or return a response indicating success
             if ($user->type == 'staff') {
-                return redirect()->route('admin.staff')->with('success', 'User updated successfully');
+                return redirect()->route('admin.staff')->with('success', 'User created successfully');
             } else {
-                return redirect()->route('admin.admin')->with('success', 'User updated successfully');
+                return redirect()->route('admin.admin')->with('success', 'User created successfully');
             }
 
         } else {
@@ -73,7 +75,7 @@ class AdminUserController extends Controller
         }
 
         // Pass the user data to the view for editing
-        return view('admin.users.crud.edit-user', compact('user'));
+        return view('admin.users.crud.form', compact('user'));
     }
     // Edit User Process
     public function updateUser(Request $request, $user, $type)
@@ -82,11 +84,11 @@ class AdminUserController extends Controller
             'firstname' => 'required|string|max:255',
             'middlename' => 'nullable|string|max:255',
             'lastname' => 'required|string|max:255',
-            'email' => 'required|email|max:255',
+            'email' => 'required|email|max:255|unique:users,email,' . (int) $user,
             'phone' => 'nullable|string|max:255',
             'password' => 'nullable|string|min:8|confirmed',
             'address' => 'nullable|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg',
+            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
         ]);
 
         if ($validatedData) {
@@ -109,7 +111,7 @@ class AdminUserController extends Controller
             // Handle image upload (if an image is provided)
             if ($request->hasFile('image')) {
                 $image = $request->file('image');
-                $imageName = $request->input('firstname') . '_' . $request->input('lastname') . "_" . time().'.'.$image->extension();
+                $imageName = Str::slug($request->input('firstname') . '_' . $request->input('lastname'), '_') . "_" . time().'.'.$image->extension();
                 $image->move(public_path('profile'), $imageName);
             
                 // Delete the old image if it exists
@@ -142,7 +144,12 @@ class AdminUserController extends Controller
     {
         // Check if the user is the currently authenticated admin user
         if (Auth::user()->id === $user->id) {
-            return back()->with('error', 'You currently logged in and cant delete yourself.');
+            return back()->with('error', 'You cannot delete your own account while signed in.');
+        }
+
+        // Never leave the back office without an admin (users.type: 1 = admin)
+        if ($user->type === 'admin' && User::where('type', 1)->count() <= 1) {
+            return back()->with('error', 'The last admin account cannot be deleted.');
         }
 
         // Delete the user's image if it exists

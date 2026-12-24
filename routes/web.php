@@ -10,6 +10,7 @@ use App\Http\Controllers\AdminSearchController;
 use App\Http\Controllers\AdminSeatController;
 use App\Http\Controllers\AdminUserController;
 use App\Http\Controllers\BookingController;
+use App\Http\Controllers\DemoGatewayController;
 use App\Http\Controllers\FaresController;
 use App\Http\Controllers\FerriesController;
 use App\Http\Controllers\GuestController;
@@ -46,7 +47,11 @@ use Illuminate\Support\Facades\Route;
 // update - Update the data
 // destory - Delete the data
 
-Auth::routes();
+// Staff/admin accounts are created by an admin, never by public sign-up
+Auth::routes(['register' => false]);
+
+// Payment gateway webhook: no session, no CSRF token; authenticated by its signature
+Route::post('/webhook/payment', [PaymentMethod::class, 'handleWebhook'])->name('booking.webhook');
 
 Route::get('/', function () {
 
@@ -63,13 +68,13 @@ Route::get('/', function () {
         }
     }
 
-    return view('home');
+    return app(GuestController::class)->home();
 });
 
 
 // Fallback Errors Route
 Route::fallback(function () {
-  return view('partials.404');
+  return response()->view('partials.404', [], 404);
 });
 
 
@@ -85,13 +90,17 @@ Route::group(['middleware' => ['guest']], function() {
     Route::post('/contact/send', [GuestController::class, 'messageSubmit'])->name('send.message');
 
     // Accommodation
-    Route::get('/acccommodation', [GuestController::class, 'accommodationIndex'])->name('accommodation');
+    Route::get('/vessels', [GuestController::class, 'accommodationIndex'])->name('accommodation');
+    Route::redirect('/acccommodation', '/vessels', 301); // the old misspelt address may be bookmarked
 
     // Guidelines
     // Booking
     Route::get('/guideline/booking', [GuestController::class, 'bookingGuide'])->name('guide.booking');
     // Rebooking
     Route::get('/guideline/rebooking', [GuestController::class, 'rebookingGuide'])->name('guide.rebooking');
+
+    // Photo credits (the licences of the site's photos require visible attribution)
+    Route::view('/credits', 'credits')->name('credits');
 
     // Booking Start
     // Searching Schedule
@@ -111,9 +120,12 @@ Route::group(['middleware' => ['guest']], function() {
     Route::match(['get', 'post'], '/booking/payment', [PaymentController::class, 'payment'])->name('booking.payment.show');
     // Process the payment whether otc or online payment
     Route::post('/booking/process', [PaymentController::class, 'paymentProcess'])->name('booking.payment.process');
+    // Take a vehicle or cargo line off the trip
+    Route::post('/booking/cargo/remove', [PaymentController::class, 'removeCargo'])->name('booking.cargo.remove');
 
-    // Webhook for payment (Require Deployment)
-    Route::post('/webhook/paymongo', [PaymentMethod::class, 'handleWebhook'])->name('booking.webhook');
+    // Demo payment gateway: stands in for a provider's hosted checkout page
+    Route::get('/pay/{checkout}', [DemoGatewayController::class, 'show'])->name('gateway.show');
+    Route::post('/pay/{checkout}', [DemoGatewayController::class, 'pay'])->name('gateway.pay');
 
     // Completed
     // Over the Counter Pamyent
@@ -122,28 +134,10 @@ Route::group(['middleware' => ['guest']], function() {
     Route::get('/booking/success', [PaymentMethod::class, 'paymentSuccess'])->name('booking.success');
     // Online Pamyent succeed for seating
     Route::get('/booking/online', [PaymentMethod::class, 'OnlinePaymentBooking'])->name('booking.online');
-    // Updating Seat when User Select
-    Route::get('/update-seat', [PassengerController::class, 'updateSeat']);
 
     
     // Generate PDF
     Route::get('/generate-pdf', [PdfController::class, 'GeneratePDF'])->name('generate.pdf');
-
-    // AJAX
-    // Get schedule information from DB
-    Route::get('/get-schedule', [SchedulesController::class, 'getSchedule']);
-    // Get Trip information and store in a session
-    Route::get('/store-one-info', [PassengerController::class, 'storeOneInfo']);
-    // Get Trip information and store in a session
-    Route::get('/store-round-info', [PassengerController::class, 'storeRoundInfo']);
-    // Get ferry information from DB
-    Route::get('/get-ferry-info', [FerriesController::class, 'getFerryInfo']);
-    // AJAX
-    // Check availability of schedule if full or not
-    // Depart Seat Check
-    Route::get('/depart-check-seat-availability', [SeatController::class, 'DepartCheckAvailability']);
-    // Return Seat Check
-    Route::get('/return-check-seat-availability', [SeatController::class, 'ReturnCheckAvailability']);
 
     // Booking End
 
@@ -171,11 +165,11 @@ Route::middleware(['auth', 'user-access:staff'])->group(function () {
   
     // Staff Home
     Route::get('/staff', [HomeController::class, 'staffHome'])->name('staff.home');
+    // Staff Schedules
+    Route::get('/staff/schedules', [HomeController::class, 'staffSchedules'])->name('staff.schedule');
 
-    // Search Schedule
-    Route::get('/staff/schedules/search', [StaffController::class, 'scheduleSearch'])->name('staff.schedule.search');
-    // Filter Schedule
-    Route::get('/staff/schedules/filter', [StaffController::class, 'scheduleFilter'])->name('staff.schedule.filter');
+    // Schedule Seats (read-only, refreshed live)
+    Route::get('/staff/schedules/{schedule}/seats', fn (\App\Models\Schedules $schedule) => view('staff.schedules.seats', compact('schedule')))->name('staff.schedule.seats');
 
     // Scan QR
     Route::get('/staff/scan-qr', [UserController::class, 'QRScanStaff'])->name('staff.scan.qr');
@@ -184,8 +178,6 @@ Route::middleware(['auth', 'user-access:staff'])->group(function () {
 
     // Staff Booking
     Route::get('/staff/bookings', [StaffController::class, 'staffBooking'])->name('staff.booking');
-    // Search Booking
-    Route::get('/staff/bookings/search', [StaffController::class, 'bookingSearch'])->name('staff.booking.search');
     // Generate PDF
     Route::get('staff/booking/generate-pdf', [StaffController::class, 'GeneratePDF'])->name('staff.generate.pdf');
 
@@ -194,8 +186,6 @@ Route::middleware(['auth', 'user-access:staff'])->group(function () {
     Route::get('/staff/bookings/edit/{booking}', [StaffController::class, 'editBookingForm'])->name('staff.booking.edit');
     // Edit Process Booking
     Route::post('/staff/booking/edit/process/{booking}', [StaffController::class, 'updateBooking'])->name('staff.booking.edit-process');
-    // Change Seat for Passenger AJAX
-    Route::get('/staff/booking/passenger/seat/change', [StaffController::class, 'changeSeat'])->name('staff.change.seat');
     // Add Form for Booking
     Route::get('/staff/bookings/add', [StaffController::class, 'addBookingForm'])->name('staff.booking.add');
     // Add Process for Booking
@@ -208,18 +198,12 @@ Route::middleware(['auth', 'user-access:staff'])->group(function () {
     // Records
     // Payments
     Route::get('/staff/records/payment', [StaffController::class, 'paymentIndex'])->name('staff.record.payment');
-    // Search Payment
-    Route::get('/staff/records/payment/search', [StaffController::class, 'paymentSearch'])->name('staff.payment.search');
 
     // Passenger
     Route::get('/staff/records/passenger', [StaffController::class, 'passengerIndex'])->name('staff.record.passenger');
-    // Search Passenger
-    Route::get('/staff/records/passenger/search', [StaffController::class, 'passengerSearch'])->name('staff.passenger.search');
 
     // Contact Info
     Route::get('/staff/records/contact', [StaffController::class, 'contactIndex'])->name('staff.record.contact');
-    // Search Contact
-    Route::get('/staff/records/contact/search', [StaffController::class, 'contactSearch'])->name('staff.contact.search');
 
 });
 
@@ -232,13 +216,9 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
     // Admin Users
     // Staff List
     Route::get('/admin/users/staff', [AdminController::class, 'staffIndex'])->name('admin.staff');
-    // Search Staff
-    Route::get('/admin/users/staff/search', [AdminSearchController::class, 'staffSearch'])->name('admin.staff.search');
 
     // Admin List
     Route::get('/admin/users/admin', [AdminController::class, 'adminIndex'])->name('admin.admin');
-    // Search Staff
-    Route::get('/admin/users/admin/search', [AdminSearchController::class, 'adminSearch'])->name('admin.admin.search');
 
     // User CRUD
     // Add User Form
@@ -254,8 +234,6 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
 
     // Admin Ferries
     Route::get('/admin/ferries', [AdminController::class, 'ferryIndex'])->name('admin.ferry');
-    // Search Ferry
-    Route::get('/admin/ferries/search', [AdminSearchController::class, 'ferrySearch'])->name('admin.ferry.search');
     // CRUD for Ferry
     // Add Ferry Form
     Route::get('/admin/ferries/add', [AdminFerryController::class, 'addFerryForm'])->name('admin.ferry.add');
@@ -278,8 +256,6 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
 
     // Admin Ports
     Route::get('/admin/ports', [AdminController::class, 'portIndex'])->name('admin.port');
-    // Search Port
-    Route::get('/admin/ports/search', [AdminSearchController::class, 'portSearch'])->name('admin.port.search');
     // CRUD for Port
     // Create Process
     Route::post('/admin/ports/add-port', [AdminPortController::class, 'addPort'])->name('admin.port.addport');
@@ -290,10 +266,6 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
 
     // Admin Schedules
     Route::get('/admin/schedules', [AdminController::class, 'scheduleIndex'])->name('admin.schedule');
-    // Search Schedule
-    Route::get('/admin/schedules/search', [AdminSearchController::class, 'scheduleSearch'])->name('admin.schedule.search');
-    // Filter Schedule
-    Route::get('/admin/schedules/filter', [AdminSearchController::class, 'scheduleFilter'])->name('admin.schedule.filter');
     
     // CRUD for Schedule
     // Add Form Schedule
@@ -311,20 +283,16 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
 
     // Admin Schedule Seats
     Route::get('/admin/schedules/{schedule}/seats', [AdminSeatController::class, 'seatList'])->name('admin.schedule.seats');
-    // Search Schedule Seats
-    Route::get('/admin/schedules/{schedule}/seats/search', [AdminSearchController::class, 'seatSearch'])->name('admin.schedule.seats.search');
     // Schedule Seats CRUD
     // Admin Schedule Delete All
-    Route::get('/admin/schedules/{schedule}/seats/delete-all', [AdminSeatController::class, 'seatDeleteAll'])->name('admin.schedule.seats-deleteall');
+    Route::delete('/admin/schedules/{schedule}/seats/delete-all', [AdminSeatController::class, 'seatDeleteAll'])->name('admin.schedule.seats-deleteall');
     // Schedule Seats Add All
-    Route::get('/admin/schedules/{schedule}/seats/add', [AdminSeatController::class, 'createAllSeats'])->name('admin.schedule.seats.add-process');
+    Route::post('/admin/schedules/{schedule}/seats/add', [AdminSeatController::class, 'createAllSeats'])->name('admin.schedule.seats.add-process');
     // Schedule Seats Edit
-    Route::get('/admin/schedules/seats/edit/{seat}', [AdminSeatController::class, 'editSeat'])->name('admin.schedule.seats.edit');
+    Route::post('/admin/schedules/seats/edit/{seat}', [AdminSeatController::class, 'editSeat'])->name('admin.schedule.seats.edit');
 
     // Admin Booking
     Route::get('/admin/bookings', [AdminController::class, 'bookingIndex'])->name('admin.booking');
-    // Search Booking
-    Route::get('/admin/bookings/search', [AdminSearchController::class, 'bookingSearch'])->name('admin.booking.search');
     // Generate PDF
     Route::get('admin/booking/generate-pdf', [PdfController::class, 'GeneratePDF'])->name('admin.generate.pdf');
 
@@ -333,8 +301,6 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
     Route::get('/admin/bookings/edit/{booking}', [AdminBookingController::class, 'editBookingForm'])->name('admin.booking.edit');
     // Edit Process Booking
     Route::post('/admin/booking/edit/process/{booking}', [AdminBookingController::class, 'updateBooking'])->name('admin.booking.edit-process');
-    // Change Seat for Passenger AJAX
-    Route::get('/admin/booking/passenger/seat/change', [AdminBookingController::class, 'changeSeat'])->name('admin.change.seat');
     // Add Form for Booking
     Route::get('/admin/bookings/add', [AdminBookingController::class, 'addBookingForm'])->name('admin.booking.add');
     // Add Process for Booking
@@ -365,29 +331,22 @@ Route::middleware(['auth', 'user-access:admin'])->group(function () {
     Route::delete('/admin/settings/delete/{accommodation}', [FaresController::class, 'deleteAcommodation'])->name('admin.accommodation.delete');
     // Social Media Information
     Route::post('/admin/settings/socials', [SocialController::class, 'update'])->name('admin.socials.update');
+    // Vehicle and cargo rates
+    Route::post('/admin/settings/cargo-rate/add', [FaresController::class, 'addCargoRate'])->name('admin.cargo-rate.add');
+    Route::post('/admin/settings/cargo-rate/edit', [FaresController::class, 'editCargoRate'])->name('admin.cargo-rate.edit');
 
 
     // Records
     // Payments
     Route::get('/admin/records/payment', [AdminController::class, 'paymentIndex'])->name('admin.record.payment');
-    // Search Payment
-    Route::get('/admin/records/payment/search', [AdminSearchController::class, 'paymentSearch'])->name('admin.payment.search');
 
     // Passenger
     Route::get('/admin/records/passenger', [AdminController::class, 'passengerIndex'])->name('admin.record.passenger');
-    // Search Passenger
-    Route::get('/admin/records/passenger/search', [AdminSearchController::class, 'passengerSearch'])->name('admin.passenger.search');
 
     // Contact Info
     Route::get('/admin/records/contact', [AdminController::class, 'contactIndex'])->name('admin.record.contact');
-    // Search Contact
-    Route::get('/admin/records/contact/search', [AdminSearchController::class, 'contactSearch'])->name('admin.contact.search');
 
     // Messages
     Route::get('/admin/messages', [AdminController::class, 'messageIndex'])->name('admin.message');
-    // AJAX Read Message
-    Route::post('/admin/messages/{message}/read', [UserController::class, 'markAsRead']);
-    // Delete Message
-    Route::delete('/admin/messages/delete/{message}', [UserController::class, 'deleteMessage'])->name('admin.message.delete');
     
 });

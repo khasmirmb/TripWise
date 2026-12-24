@@ -2,8 +2,8 @@
 
 namespace App\Console\Commands;
 
+use App\Mail\TripNotification;
 use App\Models\Booking;
-use App\Models\Schedule;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
@@ -31,25 +31,37 @@ class NotifyUsers extends Command
      */
     public function handle()
     {
-        // Get booking
-        $bookings = Booking::where('status', 'Paid')->get();
+        // Schedule dates and times are Manila local time (see SchedulesController::search)
+        $now = Carbon::now('Asia/Manila');
+
+        // Paid, not yet reminded, sailing today or tomorrow; the exact 3 hour window is checked below
+        $bookings = Booking::with(['schedule', 'contactPerson'])
+            ->where('status', 'Paid')
+            ->whereNull('notified_at')
+            ->whereHas('schedule', function ($query) use ($now) {
+                $query->where('schedule_status', 'In Progress')
+                    ->whereBetween('departure_date', [$now->toDateString(), $now->copy()->addDay()->toDateString()]);
+            })
+            ->get();
 
         foreach ($bookings as $booking) {
             $schedule = $booking->schedule;
-            $departureDateTime = Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time);
-            $notificationTime = $departureDateTime->subHours(3);
+            $departure = Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time, 'Asia/Manila');
 
-            if (Carbon::now()->gte($notificationTime)) {
-                // Send notification email to the user
-                $user = $booking->contactPerson;
-                $this->sendNotification($user, $schedule);
+            // Skip trips that already left and trips more than 3 hours away
+            if ($departure->lte($now) || $departure->gt($now->copy()->addHours(3))) {
+                continue;
             }
-        }
-    }
 
-    private function sendNotification($user, $schedule)
-    {
-        // Send Email to the user
-        Mail::to($user->email)->send(new \App\Mail\TripNotification($user, $schedule));
+            try {
+                Mail::to($booking->contactPerson->email)->send(new TripNotification($booking->contactPerson, $schedule));
+            } catch (\Throwable $e) {
+                // One bad address must not stop the other reminders; it is retried on the next run
+                report($e);
+                continue;
+            }
+
+            $booking->update(['notified_at' => now()]);
+        }
     }
 }

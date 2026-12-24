@@ -1,176 +1,145 @@
-<!-- Schedule Read Modal -->
-<div id="booking-read{{$booking->id}}" tabindex="-1" aria-hidden="true" class="hidden overflow-y-auto overflow-x-hidden fixed top-0 right-0 left-0 z-50 justify-center items-center w-full md:inset-0 h-[calc(100%-1rem)] max-h-full">
-    <div class="relative p-4 w-full max-w-4xl max-h-full">
-        <div class="relative p-4 bg-white rounded-lg shadow dark:bg-gray-800 sm:p-5">
-            <!-- Modal header -->
-            <div class="flex justify-between mb-4 rounded-t sm:mb-5">
-                <div class="text-base sm:text-lg text-gray-900 md:text-xl dark:text-white">
-                    <h3 class="font-semibold ">{{$booking->reference_number}}</h3>
-                    <p class="text-sm font-bold">
-                        @if ($booking->status == 'Pending')
-                        <span class="text-yellow-700 dark:text-yellow-300">
-                            {{ $booking->status }}
-                        </span>
-                        @else
-                        <span class="text-green-700 dark:text-green-400">
-                            {{ $booking->status }}
-                        </span>
-                        @endif
-                    </p>
-                </div>
+{{-- Booking sheet, one per row of the bookings table. wire:ignore.self keeps it open while the table polls.
+     Expects $booking, $schedule, $departs (Carbon), $scope and the $tag classes of the table. --}}
+@php
+    $payment = $booking->payment;
+    $arrives = \Carbon\Carbon::parse($schedule->arrival_date . ' ' . $schedule->arrival_time);
+    $cargo = $booking->cargoLines();
+    $money = fn ($amount) => '₱ ' . number_format((float) $amount, 2);
+
+    // Lines of the payment as they were stored; only the ones that carry an amount are listed
+    $lines = array_filter([
+        'Departure fare' => (float) $payment->depart_total,
+        'Return fare' => (float) $payment->return_total,
+        'Vehicles and cargo' => (float) $cargo->sum('total'),
+        'Fees' => (float) $payment->service_total,
+        'Discount' => -1 * (float) $payment->discount_total,
+    ]);
+@endphp
+<dialog id="booking-read{{ $booking->id }}" class="modal text-left" wire:ignore.self>
+    <div class="modal-box w-11/12 max-w-3xl">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <div class="min-w-0">
+                <p class="text-sm text-base-content/60">Booking reference</p>
+                <h3 class="break-all font-display text-2xl font-bold tracking-tight tabular-nums">{{ $booking->reference_number }}</h3>
+                <p class="mt-1 text-sm text-base-content/60">Booked {{ $booking->created_at?->format('M j, Y · g:i A') }}</p>
+            </div>
+            @include('admin.components.status', ['status' => $booking->status])
+        </div>
+
+        {{-- The sailing, laid out like the ticket --}}
+        <div class="mt-5 rounded-xl border border-base-300">
+            <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 p-4">
                 <div>
-                    <button type="button" class="text-gray-400 bg-transparent hover:bg-gray-200 hover:text-gray-900 rounded-lg text-sm p-1.5 inline-flex dark:hover:bg-gray-600 dark:hover:text-white" data-modal-toggle="booking-read{{$booking->id}}">
-                        <svg aria-hidden="true" class="w-5 h-5" fill="currentColor" viewbox="0 0 20 20" xmlns="http://www.w3.org/2000/svg">
-                            <path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd" />
-                        </svg>
-                        <span class="sr-only">Close modal</span>
-                    </button>
+                    <p class="text-xs text-base-content/60">From</p>
+                    <p class="font-display text-lg font-bold leading-tight">{{ $schedule->departure_port }}</p>
+                    <p class="mt-2 font-display text-xl font-bold leading-none tabular-nums">{{ $departs->format('g:i A') }}</p>
+                    <p class="mt-1 text-sm text-base-content/70">{{ $departs->format('D, M j, Y') }}</p>
+                </div>
+                @include('livewire.fleet.icon', ['name' => 'arrow', 'class' => 'size-6 text-base-content/40'])
+                <div class="text-right">
+                    <p class="text-xs text-base-content/60">To</p>
+                    <p class="font-display text-lg font-bold leading-tight">{{ $schedule->arrival_port }}</p>
+                    <p class="mt-2 font-display text-xl font-bold leading-none tabular-nums">{{ $arrives->format('g:i A') }}</p>
+                    <p class="mt-1 text-sm text-base-content/70">{{ $arrives->format('D, M j, Y') }}</p>
                 </div>
             </div>
-            <div class="flex justify-center mx-auto my-2">
-                @if ($booking->schedule->ferries->image)
-                    <img class="rounded sm:w-56 sm:h-46 w-36 h-26" src="{{asset('ferries/' . $booking->schedule->ferries->image)}}" alt="{{$booking->schedule->ferries->name}}">
-                @else
-                    <img class="rounded sm:w-56 sm:h-46 w-36 h-26" src="{{asset('ferries/default.png')}}" alt="{{$booking->schedule->ferries->name}}">
-                @endif
-            </div>
-            <div class="flex justify-center mx-auto my-2">
-                <h6 class="text-sm sm:text-base font-semibold text-gray-900 md:text-xl dark:text-white">{{$booking->schedule->ferries->name}}</h6>
-            </div>
-            <div class="mb-2 font-semibold leading-none text-gray-900 dark:text-white space-x-0 sm:space-x-2">
-                Details
-            </div>
-            <div class="w-full grid sm:grid-cols-4 gap-4 mb-4">
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Origin
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$booking->schedule->departure_port}}
-                    </p>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-dashed border-base-300 px-4 py-3 text-sm">
+                <img src="{{ asset('ferries/' . ($schedule->ferries->image ?: 'default.png')) }}" alt="" loading="lazy" class="h-10 w-16 rounded-md object-cover">
+                <div class="min-w-0">
+                    <p class="font-semibold">{{ $schedule->ferries->name }}</p>
+                    <p class="tabular-nums text-base-content/60">Sailing {{ $schedule->schedule_number }}</p>
                 </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Destionation
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$booking->schedule->arrival_port}}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Departure Information
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{ \Carbon\Carbon::parse($booking->schedule->departure_date . ' ' . $booking->schedule->departure_time)->format('D, M d, Y g:i a') }}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Arrival Information
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{ \Carbon\Carbon::parse($booking->schedule->arrival_date . ' ' . $booking->schedule->arrival_time)->format('D, M d, Y g:i a') }}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Trip Type
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{$booking->trip_type}}
-                    </p>
-                </div>
-                <div class="w-full sm:col-span-2 p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                        Payment Amount
-                    </h5>
-                    <p class="font-normal text-gray-700 dark:text-gray-400">
-                        {{"₱" . $booking->payment->payment_amount}}
-                    </p>
-                </div>
-            </div>
-            <div class="mb-2 font-semibold leading-none text-gray-900 dark:text-white space-x-0 sm:space-x-2">
-                Contact Info
-            </div>
-            <div class="w-full grid grid-cols-1 gap-4 mb-4">
-                <div class="block sm:flex w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Name
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{$booking->contactPerson->name}}
-                        </p>
-                    </div>
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Email
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{$booking->contactPerson->email}}
-                        </p>
-                    </div>
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Phone
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{$booking->contactPerson->phone}}
-                        </p>
-                    </div>
-                </div>
-            </div>
-            <div class="mb-2 font-semibold leading-none text-gray-900 dark:text-white space-x-0 sm:space-x-2">
-                Passengers
-            </div>
-            <div class="w-full grid grid-cols-1 gap-4 mb-4">
-                @foreach ($booking->passengers as $passenger)
-                <div class="block sm:flex w-full p-3 rounded-lg bg-slate-200 dark:bg-gray-700">
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Name
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{ ucfirst($passenger->first_name) . " " . ucfirst(substr($passenger->middle_name, 0, 1)) . " " . ucfirst($passenger->last_name) }}
-                        </p>
-                    </div>
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Birthday
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{$passenger->birthdate ? \Carbon\Carbon::createFromFormat('Y-m-d', $passenger->birthdate)->format('M d, Y') : ''}}
-                        </p>
-                    </div>
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Gender
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            {{$passenger->gender}}
-                        </p>
-                    </div>
-                    <div class="w-full">
-                        <h5 class="mb-1 text-base font-bold tracking-tight text-gray-900 dark:text-white">
-                            Seat
-                        </h5>
-                        <p class="font-normal text-gray-700 dark:text-gray-400">
-                            @if ($passenger->seat_id)
-                                {{$passenger->seat->seat_number}}
-                            @else
-                                None
-                            @endif
-                        </p>
-                    </div>
-                </div>
-                @endforeach
-            </div>
-            <div class="flex justify-between items-center mt-5">
-                <div class="flex items-center space-x-3 sm:space-x-4">
-                    <button type="button" class="py-2.5 px-5 text-sm font-medium text-gray-900 focus:outline-none bg-white rounded-lg border border-gray-200 hover:bg-gray-100 hover:text-teal-700 focus:z-10 focus:ring-4 focus:ring-gray-200 dark:focus:ring-gray-700 dark:bg-gray-800 dark:text-gray-400 dark:border-gray-600 dark:hover:text-white dark:hover:bg-gray-700" data-modal-toggle="booking-read{{$booking->id}}">Done</button>
-                </div>
+                <span class="{{ $tag }} ml-auto">{{ $booking->trip_type }}</span>
+                @include('admin.components.status', ['status' => $schedule->schedule_status])
             </div>
         </div>
+
+        <div class="mt-5">
+            <h4 class="font-display text-base font-semibold">Passengers <span class="font-sans text-sm font-normal text-base-content/60">{{ $booking->passengers->count() }}</span></h4>
+            <ul class="mt-2 divide-y divide-base-300 rounded-xl border border-base-300">
+                @forelse ($booking->passengers as $passenger)
+                    <li class="flex items-center gap-3 px-4 py-2.5">
+                        <span class="grid size-7 shrink-0 place-items-center rounded-lg bg-base-200 text-xs font-semibold tabular-nums" aria-hidden="true">{{ $loop->iteration }}</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate font-medium">{{ ucfirst($passenger->first_name) . ' ' . ucfirst(substr((string) $passenger->middle_name, 0, 1)) . ' ' . ucfirst($passenger->last_name) }}</p>
+                            <p class="text-xs text-base-content/60">{{ $passenger->gender }}{{ $passenger->birthdate ? ', born ' . \Carbon\Carbon::parse($passenger->birthdate)->format('M j, Y') : '' }}</p>
+                        </div>
+                        <span class="{{ $tag }}">{{ $passenger->accommodation }}</span>
+                        @if ($passenger->seat)
+                            <span class="w-16 shrink-0 text-right"><span class="block text-xs text-base-content/60">Seat</span><span class="font-display text-base font-bold leading-none tabular-nums">{{ $passenger->seat->seat_number }}</span></span>
+                        @else
+                            <span class="w-16 shrink-0 text-right text-xs text-base-content/60">No seat yet</span>
+                        @endif
+                    </li>
+                @empty
+                    <li class="px-4 py-3 text-sm text-base-content/70">No passengers.</li>
+                @endforelse
+            </ul>
+        </div>
+
+        @if ($cargo->isNotEmpty())
+            <div class="mt-5">
+                <h4 class="font-display text-base font-semibold">Vehicles and cargo</h4>
+                <ul class="mt-2 divide-y divide-base-300 rounded-xl border border-base-300">
+                    @foreach ($cargo as $line)
+                        <li class="flex items-baseline gap-3 px-4 py-2.5 text-sm">
+                            <div class="min-w-0 flex-1">
+                                <p class="font-medium">{{ $line->name }} <span class="font-normal tabular-nums text-base-content/60">× {{ $line->quantity }}</span></p>
+                                @if ($line->details)
+                                    <p class="break-words text-xs text-base-content/60">{{ $line->details }}</p>
+                                @endif
+                            </div>
+                            <span class="whitespace-nowrap font-semibold tabular-nums">{{ $money($line->total) }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
+
+        <div class="mt-5 grid gap-5 sm:grid-cols-2">
+            <div>
+                <h4 class="font-display text-base font-semibold">Contact</h4>
+                <dl class="mt-2 space-y-1.5 text-sm">
+                    <div><dt class="sr-only">Name</dt><dd class="font-medium">{{ $booking->contactPerson->name }}</dd></div>
+                    <div><dt class="sr-only">Email</dt><dd class="break-all"><a class="link-hover link" href="mailto:{{ $booking->contactPerson->email }}">{{ $booking->contactPerson->email }}</a></dd></div>
+                    <div><dt class="sr-only">Phone</dt><dd class="tabular-nums"><a class="link-hover link" href="tel:{{ $booking->contactPerson->phone }}">{{ $booking->contactPerson->phone }}</a></dd></div>
+                    @if ($booking->contactPerson->address)
+                        <div><dt class="sr-only">Address</dt><dd class="text-base-content/70">{{ $booking->contactPerson->address }}</dd></div>
+                    @endif
+                </dl>
+            </div>
+            <div>
+                <h4 class="font-display text-base font-semibold">Payment</h4>
+                <dl class="mt-2 space-y-1.5 text-sm">
+                    @foreach ($lines as $label => $amount)
+                        <div class="flex items-baseline justify-between gap-3">
+                            <dt class="text-base-content/70">{{ $label }}</dt>
+                            <dd class="whitespace-nowrap tabular-nums">{{ $amount < 0 ? '− ' . $money(-$amount) : $money($amount) }}</dd>
+                        </div>
+                    @endforeach
+                    <div class="flex items-baseline justify-between gap-3 border-t border-base-300 pt-2">
+                        <dt class="font-semibold">Total</dt>
+                        <dd class="whitespace-nowrap font-display text-xl font-bold tabular-nums">{{ $money($payment->payment_amount) }}</dd>
+                    </div>
+                    <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                        <dt class="sr-only">Paid with</dt>
+                        <dd class="flex flex-wrap items-center gap-1.5">
+                            <span class="{{ $tag }}">{{ \App\Livewire\PaymentsTable::methodLabel($payment->payment_method) }}</span>
+                            <span class="text-base-content/60">{{ $payment->payment_status }}{{ $payment->payment_date ? ', ' . \Carbon\Carbon::parse($payment->payment_date)->format('M j, Y') : '' }}</span>
+                        </dd>
+                    </div>
+                </dl>
+            </div>
+        </div>
+
+        <div class="modal-action flex-wrap">
+            <form method="dialog" class="mr-auto"><button class="btn btn-ghost">Close</button></form>
+            <a href="{{ route($scope . '.generate.pdf', ['payment' => $payment->id, 'contact' => $booking->contactPerson->id, 'booking' => $booking->id]) }}" class="btn btn-outline">
+                @include('livewire.fleet.icon', ['name' => 'download'])
+                E-ticket
+            </a>
+            <a href="{{ route($scope . '.booking.edit', ['booking' => $booking->id]) }}" class="btn btn-primary">Edit booking</a>
+        </div>
     </div>
-</div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>

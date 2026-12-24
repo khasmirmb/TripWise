@@ -10,4 +10,6 @@ class Message extends Model
     use HasFactory;
 
     protected $fillable = ['email', 'subject', 'message', 'read'];
+
+    protected $casts = ['read' => 'boolean'];
 }

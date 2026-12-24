@@ -15,15 +15,33 @@ class Schedules extends Model
      * @var array
      */
     protected $fillable = [
-        'type',
-        'origin',
-        'destination',
-        'depart_date',
-        'return_date',
-        'passenger',
+        'ferry_id',
+        'departure_port',
+        'arrival_port',
+        'departure_date',
+        'arrival_date',
+        'departure_time',
+        'arrival_time',
+        'schedule_number',
+        'schedule_status',
     ];
 
     // Relationship Has Many
+    // Sailings that have not left yet, soonest first. Trip times are Manila time.
+    public function scopeUpcoming($query)
+    {
+        $now = \Carbon\Carbon::now('Asia/Manila');
+
+        return $query
+            ->where(fn ($q) => $q
+                ->where('departure_date', '>', $now->toDateString())
+                ->orWhere(fn ($q) => $q
+                    ->where('departure_date', $now->toDateString())
+                    ->where('departure_time', '>', $now->toTimeString())))
+            ->orderBy('departure_date')
+            ->orderBy('departure_time');
+    }
+
     public function seats()
     {
         return $this->hasMany(Seat::class, 'schedule_id', 'id');

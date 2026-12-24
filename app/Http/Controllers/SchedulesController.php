@@ -2,13 +2,10 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Booking;
-use App\Models\Fares;
+use App\Models\CargoRate;
 use App\Models\Schedules;
-use Carbon\Carbon;
-use DateTimeZone;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class SchedulesController extends Controller
 {
@@ -27,19 +24,29 @@ class SchedulesController extends Controller
     {
         $inputs = $request->all();
         
+        // Dates arrive as Y-m-d from the native date inputs
         $this->validate($request, [
-            'type' => 'required',
-            'origin' => 'required|different:destination',
-            'destination' => 'required|different:origin',
-            'depart_date' => 'required|date_format:d/m/Y',
-            'return_date' => 'nullable|date_format:d/m/Y|after:depart_date',
+            'type' => 'required|in:One Way,Round Trip',
+            'origin' => 'required|different:destination|exists:ports,name',
+            'destination' => 'required|different:origin|exists:ports,name',
+            'depart_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'return_date' => 'nullable|required_if:type,Round Trip|date_format:Y-m-d|after_or_equal:depart_date',
             'passenger' => 'required|integer|max:20|min:1',
-        ]);
+            'cargo' => 'nullable|array',
+            'cargo.*' => 'array',
+            'cargo.*.quantity' => 'nullable|integer|min:0|max:' . CargoRate::MAX_PER_RATE,
+            'cargo.*.details' => 'nullable|string|max:120',
+        ], [], ['cargo.*.quantity' => 'quantity', 'cargo.*.details' => 'plate number or description']);
+
+        $cargo = $this->cargo($request);
+
+        // A one-way search must not carry a return leg into the rest of the flow
+        $inputs['return_date'] = $inputs['type'] == 'Round Trip' ? $request->input('return_date') : null;
 
         // Check for existing schedule
         $departureSchedule = Schedules::where('departure_port', $request->input('origin'))
             ->where('arrival_port', $request->input('destination'))
-            ->where('departure_date', '>=', \Carbon\Carbon::createFromFormat('d/m/Y', $request->input('depart_date'))->format('Y-m-d'))
+            ->where('departure_date', '>=', $inputs['depart_date'])
             ->first();
 
         if (!$departureSchedule) {
@@ -52,7 +59,7 @@ class SchedulesController extends Controller
 
             $returnSchedule = Schedules::where('departure_port', $request->input('destination'))
             ->where('arrival_port', $request->input('origin'))
-            ->where('departure_date', '>=', \Carbon\Carbon::createFromFormat('d/m/Y', $request->input('return_date'))->format('Y-m-d'))
+            ->where('departure_date', '>=', $inputs['return_date'])
             ->first();
 
             if (!$returnSchedule) {
@@ -62,28 +69,24 @@ class SchedulesController extends Controller
 
         }
 
-    
-        $validated_date = $this->convertToDate($request->input('depart_date'));
-        $now = Carbon::now(new DateTimeZone('Asia/Manila'));
-        $today = $now->format('Y-m-d');
-    
-        $depart_schedule = $this->getSchedules($inputs['origin'], $inputs['destination'], $validated_date, $today);
-    
-        $return_schedule = null;
-    
-        if (!is_null($inputs['return_date'])) {
-            $ret_validated_date = $this->convertToDate($inputs['return_date']);
-            $return_schedule = $this->getSchedules($inputs['destination'], $inputs['origin'], $ret_validated_date, $today);
-        }
-
+        // A new search starts a new selection: a return schedule left over from an
+        // earlier round-trip search would otherwise be booked without being charged
+        session()->forget([
+            'dep_sched_id', 'dep_sched_type', 'dep_sched_price',
+            'ret_sched_id', 'ret_sched_type', 'ret_sched_price',
+            'dep_total', 'ret_total', 'totalDiscount',
+            'depart_date', 'return_date',
+        ]);
 
         session([
             'passenger' => $inputs['passenger'],
             'origin' => $inputs['origin'],
             'trip_type' => $inputs['type'],
             'destination' => $inputs['destination'],
+            'cargo' => $cargo,
         ]);
     
+        // The sailings themselves are listed (and kept live) by App\Livewire\SailingPicker
         return view('booking.schedule', [
             'trip_type' => $inputs['type'],
             'origin' => $inputs['origin'],
@@ -91,53 +94,43 @@ class SchedulesController extends Controller
             'depart_date' => $inputs['depart_date'],
             'return_date' => $inputs['return_date'],
             'passenger' => $inputs['passenger'],
-            'depart_schedules' => $depart_schedule,
-            'return_schedules' => $return_schedule,
         ]);
     }
-    
-    protected function convertToDate($date)
-    {
-        return Carbon::createFromFormat('d/m/Y', $date)->format('Y-m-d');
-    }
-    
-    protected function getSchedules($departure_port, $arrival_port, $validated_date, $today)
-    {
-        return DB::table('schedules')
-            ->join('ferries', 'schedules.ferry_id', '=', 'ferries.id')
-            ->where('departure_port', '=', $departure_port)
-            ->where('arrival_port', '=', $arrival_port)
-            ->where('departure_date', '>=', $validated_date)
-            ->where('departure_date', '>=', $today)
-            ->where('schedule_status', '=', 'In Progress')
-            ->whereRaw("CONCAT(departure_date, ' ', departure_time) > ?", [Carbon::now(new DateTimeZone('Asia/Manila'))->toDateTimeString()])
-            ->select('schedules.id', 'ferry_id', 'departure_port', 'arrival_port', 'departure_date', 'arrival_date', 'departure_time', 'arrival_time', 'name', 'capacity', 'description', 'image')
-            ->orderBy('departure_date', 'asc')
-            ->orderBy('departure_time', 'asc')
-            ->get();
-    }
-    
 
-    public function getSchedule(Request $request) {
-        $scheduleId = $request->input('scheduleId');
-        $fareId = $request->input('fareId');
-    
-        $schedule = Schedules::find($scheduleId);
-        $fare = Fares::find($fareId);
-    
-        if ($schedule && $fare) {
-            return response()->json([
-                'departure_port' => $schedule->departure_port,
-                'arrival_port' => $schedule->arrival_port,
-                'departure_date' => date("j F Y", strtotime($schedule->departure_date)),
-                'departure_time' => date('g:i a', strtotime($schedule->departure_time)),
-                'price' => $fare->price,
-                'type' => $fare->type
-            ]);
-        } else {
-            return response()->json(['error' => 'Schedule information not found'], 404);
+    /**
+     * The vehicles and cargo picked on the search form, as [rate id => [quantity, details]].
+     * Only what the customer asked for is kept here; prices are read when the booking is totalled.
+     */
+    private function cargo(Request $request): array
+    {
+        $picked = collect($request->input('cargo', []))->filter(fn ($line) => ($line['quantity'] ?? 0) > 0);
+
+        if ($picked->isEmpty() || ! CargoRate::ready()) {
+            return [];
         }
+
+        $rates = CargoRate::where('is_active', true)->findMany($picked->keys());
+        $errors = [];
+
+        if ($rates->count() !== $picked->count()) {
+            $errors['cargo'] = 'One of the selected vehicle or cargo options is no longer offered.';
+        } elseif ($picked->sum('quantity') > CargoRate::MAX_PER_BOOKING) {
+            $errors['cargo'] = 'A booking can carry at most ' . CargoRate::MAX_PER_BOOKING . ' vehicles and cargo items in total.';
+        }
+
+        foreach ($rates->where('category', 'vehicle') as $rate) {
+            if (blank($picked[$rate->id]['details'] ?? null)) {
+                $errors["cargo.{$rate->id}.details"] = "Enter the plate number for: {$rate->name}.";
+            }
+        }
+
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $picked->map(fn ($line) => ['quantity' => (int) $line['quantity'], 'details' => $line['details'] ?? null])->all();
     }
+
     /**
      * Store a newly created resource in storage.
      */

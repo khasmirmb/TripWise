@@ -8,7 +8,7 @@ use Illuminate\Mail\Mailable;
 use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
-use App\Models\User;
+use App\Models\ContactPerson;
 use App\Models\Schedules;
 
 // Require Deployment
@@ -22,11 +22,11 @@ class TripNotification extends Mailable
     /**
      * Create a new message instance.
      *
-     * @param  \App\Models\User  $contactPerson
+     * @param  \App\Models\ContactPerson  $contactPerson
      * @param  \App\Models\Schedules  $schedule
      * @return void
      */
-    public function __construct(User $contactPerson, Schedules $schedule)
+    public function __construct(ContactPerson $contactPerson, Schedules $schedule)
     {
         $this->contactPerson = $contactPerson;
         $this->schedule = $schedule;

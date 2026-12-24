@@ -24,33 +24,10 @@ class UserController extends Controller
         return view('admin.scan.scan');
     }
 
+    // Same check as the admin side; staff.scan.sucess is an alias of the shared result view
     public function staffcheckBooking(Request $request)
     {
-        $request->validate([
-            'reference' => 'required|string',
-        ]);
-
-        $referenceNumber = $request->input('reference');
-
-        // Find the booking based on the reference number
-        $booking = Booking::where('reference_number', $referenceNumber)->first();
-
-        if ($booking) {
-            // Check if the status is not equal to "Paid"
-            if ($booking->status !== 'Paid') {
-                return back()->withInput()->with('error', 'Booking is not paid.');
-            }
-
-            $passengers = $booking->passengers;
-
-            $schedule = $booking->schedule;
-            
-            // Redirect or return a response as needed
-            return view('staff.scan.sucess', compact('passengers', 'schedule'));
-        }
-
-        // If no booking is found, return back with an error
-        return back()->withInput()->with('error', 'Booking not found.');
+        return $this->admincheckBooking($request);
     }
 
     public function admincheckBooking(Request $request)
@@ -59,7 +36,8 @@ class UserController extends Controller
             'reference' => 'required|string',
         ]);
 
-        $referenceNumber = $request->input('reference');
+        // A typed reference may carry stray spaces; a scanned one never does
+        $referenceNumber = trim($request->input('reference'));
 
         // Find the booking based on the reference number
         $booking = Booking::where('reference_number', $referenceNumber)->first();
@@ -70,7 +48,7 @@ class UserController extends Controller
                 return back()->withInput()->with('error', 'Booking is not paid.');
             }
 
-            $passengers = $booking->passengers;
+            $passengers = $booking->passengers()->with('seat')->get();
 
             $schedule = $booking->schedule;
             
@@ -88,15 +66,6 @@ class UserController extends Controller
         $request->validate([
             'picture-upload' => 'required|image|mimes:png|max:2048', // Only allow PNG files, adjust the validation rules as needed
         ]);
-
-        // Check if the uploaded file is a PNG
-        $file = $request->file('picture-upload');
-        $extension = $file->getClientOriginalExtension();
-
-        if ($extension != 'png') {
-            // Redirect back with an error message
-            return redirect()->back()->with('error', 'Only PNG files are allowed');
-        }
 
         // Handle the file upload
         if ($request->hasFile('picture-upload')) {
@@ -120,7 +89,7 @@ class UserController extends Controller
     {
         // Validate the request
         $request->validate([
-            'rebooking_fee' => 'required|numeric',
+            'rebooking_fee' => 'required|numeric|min:0|max:999999.99', // column is decimal(8,2)
         ]);
 
         // Retrieve the fee from the database or create a new one if it doesn't exist
@@ -136,20 +105,4 @@ class UserController extends Controller
         return redirect()->back()->with('success', 'Rebooking fee updated successfully');
     }
 
-    public function markAsRead(Message $message)
-    {
-        $message->update(['read' => true]);
-
-        return response()->json(['success' => true]);
-    }
-
-    public function deleteMessage(Message $message)
-    {
-        // If there are no related records, safely delete the ferry
-        $message->delete();
-
-        // Redirect to a success page or return a success message
-        return back()->with('success', 'Message deleted successfully.');
-    }
- 
 }

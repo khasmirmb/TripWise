@@ -1,41 +1,17 @@
-// Dark Mode and Light Mode
-var themeToggleDarkIcon = document.getElementById('theme-toggle-dark-icon');
-var themeToggleLightIcon = document.getElementById('theme-toggle-light-icon');
+// Light/dark theme. daisyUI reads data-theme on <html>; each layout <head> sets it inline
+// before paint, so this file only wires up the #theme-toggle button and its two icons.
+const isDark = () => document.documentElement.dataset.theme === 'dark';
 
-// Change the icons inside the button based on previous settings
-if (localStorage.getItem('color-theme') === 'dark' || (!('color-theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
-    themeToggleLightIcon.classList.remove('hidden');
-} else {
-    themeToggleDarkIcon.classList.remove('hidden');
-}
+const syncIcons = () => {
+    document.getElementById('theme-toggle-dark-icon')?.classList.toggle('hidden', isDark());
+    document.getElementById('theme-toggle-light-icon')?.classList.toggle('hidden', !isDark());
+};
 
-var themeToggleBtn = document.getElementById('theme-toggle');
+syncIcons();
 
-themeToggleBtn.addEventListener('click', function() {
-
-    // toggle icons inside button
-    themeToggleDarkIcon.classList.toggle('hidden');
-    themeToggleLightIcon.classList.toggle('hidden');
-
-    // if set via local storage previously
-    if (localStorage.getItem('color-theme')) {
-        if (localStorage.getItem('color-theme') === 'light') {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('color-theme', 'dark');
-        } else {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('color-theme', 'light');
-        }
-
-    // if NOT set via local storage previously
-    } else {
-        if (document.documentElement.classList.contains('dark')) {
-            document.documentElement.classList.remove('dark');
-            localStorage.setItem('color-theme', 'light');
-        } else {
-            document.documentElement.classList.add('dark');
-            localStorage.setItem('color-theme', 'dark');
-        }
-    }
-    
+document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    const theme = isDark() ? 'light' : 'dark';
+    document.documentElement.dataset.theme = theme;
+    localStorage.setItem('color-theme', theme);
+    syncIcons();
 });

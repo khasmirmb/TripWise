@@ -2,71 +2,58 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
+use App\Models\Ferries;
+use App\Models\Schedules;
+use Carbon\Carbon;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
-use Carbon\Carbon;
-use Faker\Factory as Faker;
 
 class Sched extends Seeder
 {
+    // How many days of sailings to create, starting today
+    private const DAYS = 30;
+
     /**
-     * Run the database seeds.
+     * Daily return sailings out of Zamboanga for every demo ferry.
+     * Rows are built the way AdminScheduleController::createSchedule builds them.
      */
-    public function run()
+    public function run(): void
     {
-        $faker = Faker::create();
+        $hub = 'Zamboanga Port';
 
-        $ferries = DB::table('ferries')->get();
-        $ports = DB::table('ports')->select('name')->get();
+        // ferry => [other port, leave hub, arrive, leave other port, arrive back at hub]
+        $routes = [
+            'MV Nami' => ['Isabela Port', '10:00', '11:30', '16:00', '17:30'],
+            'MV Anata' => ['Lamitan Port', '08:00', '10:00', '14:00', '16:00'],
+            'MV Angela' => ['Jolo Port', '06:00', '14:00', '18:00', '02:00'],
+        ];
 
-        $startDate = Carbon::parse('2023-11-07');
-        $endDate = Carbon::parse('2023-12-07');
+        // The trip search compares against Manila time, so "today" is Manila's today
+        $today = Carbon::today('Asia/Manila');
+        $number = 100000;
 
-        for ($i = 0; $i < 50; $i++) {
-            $ferry = $ferries->random();
-            $departureDate = $faker->dateTimeBetween($startDate, $endDate)->format('Y-m-d');
-            $arrivalDate = Carbon::parse($departureDate)->addDay()->format('Y-m-d');
+        DB::transaction(function () use ($hub, $routes, $today, &$number) {
+            foreach ($routes as $ferryName => [$port, $out, $outArrive, $back, $backArrive]) {
+                $ferryId = Ferries::where('name', $ferryName)->firstOrFail()->id;
 
-            $departurePort = $ports->random();
-            $arrivalPort = $ports->random();
-    
-            while ($departurePort == $arrivalPort) {
-                $arrivalPort = $ports->random();
+                for ($day = 0; $day < self::DAYS; $day++) {
+                    $date = $today->copy()->addDays($day);
+
+                    foreach ([[$hub, $port, $out, $outArrive], [$port, $hub, $back, $backArrive]] as [$from, $to, $departs, $arrives]) {
+                        Schedules::create([
+                            'ferry_id' => $ferryId,
+                            'departure_port' => $from,
+                            'arrival_port' => $to,
+                            'departure_date' => $date->format('Y-m-d'),
+                            // Arriving "earlier" than leaving means the ferry docks the next day
+                            'arrival_date' => ($arrives < $departs ? $date->copy()->addDay() : $date)->format('Y-m-d'),
+                            'departure_time' => $departs,
+                            'arrival_time' => $arrives,
+                            'schedule_number' => 'S-' . ++$number,
+                        ]);
+                    }
+                }
             }
-
-            // Generate a unique departure time for each date
-            $departureTime = $this->getUniqueDepartureTime($departureDate);
-
-            // Generate a random arrival time
-            $arrivalTime = $departureTime->copy()->addHours($faker->numberBetween(1, 4));
-
-            DB::table('schedules')->insert([
-                'ferry_id' => $ferry->id,
-                'departure_port' => $departurePort->name,
-                'arrival_port' => $arrivalPort->name,
-                'departure_date' => $departureDate,
-                'arrival_date' => $arrivalDate,
-                'departure_time' => $departureTime->format('H:i'),
-                'arrival_time' => $arrivalTime->format('H:i'),
-            ]);
-        }
-    }
-
-    private function getUniqueDepartureTime($departureDate)
-    {
-        $existingTimes = DB::table('schedules')
-            ->where('departure_date', $departureDate)
-            ->pluck('departure_time')
-            ->toArray();
-
-        $faker = Faker::create();
-        $proposedTime = Carbon::createFromTime($faker->numberBetween(1, 20), 0);
-
-        while (in_array($proposedTime->format('H:i'), $existingTimes)) {
-            $proposedTime = Carbon::createFromTime($faker->numberBetween(1, 20), 0);
-        }
-
-        return $proposedTime;
+        });
     }
 }

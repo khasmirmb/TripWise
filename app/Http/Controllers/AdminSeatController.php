@@ -7,6 +7,7 @@ use App\Models\Ferries;
 use App\Models\Schedules;
 use App\Models\Seat;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class AdminSeatController extends Controller
 {
@@ -20,25 +21,11 @@ class AdminSeatController extends Controller
             return redirect()->back()->with('error', 'No schedule was found.');
         }
 
-        // Get all seats related to the schedule
-        $seats = Seat::where('schedule_id', $schedules->id)
-        ->orderBy('class', 'asc')
-        ->paginate(10);
+        // The fares are the classes a seat can be moved to in the edit dialog
+        $fares = Fares::where('ferry_id', $schedules->ferry_id)->get();
 
-        if(!$seats){
-            return redirect()->back()->with('error', 'No seat was found.');
-        }
-
-        // Get the ferry_id from the schedule
-        $ferryId = $schedules->ferry_id;
-
-        $seatCount = Seat::where('schedule_id', $scheduleId)->count();
-
-        // Retrieve all fares based on the ferry_id
-        $fares = Fares::where('ferry_id', $ferryId)->get();
-
-        // Pass the seats and schedule to the view
-        return view('admin.schedules.seats.seat', compact('seats', 'schedules', 'seatCount', 'fares'));
+        // The seats themselves are loaded (and kept live) by the ScheduleSeats Livewire component
+        return view('admin.schedules.seats.seat', compact('schedules', 'fares'));
     }
 
     public function seatDeleteAll($scheduleId)
@@ -52,7 +39,12 @@ class AdminSeatController extends Controller
         }
     
         // Check if there are booked seats for the schedule
-        $bookedSeatsCount = Seat::where('schedule_id', $scheduleId)->where('seat_status', 'booked')->count();
+        // (a seat a passenger still points to counts as booked whatever its status says: passengers.seat_id is a restricted FK)
+        $bookedSeatsCount = Seat::where('schedule_id', $scheduleId)
+            ->where(function ($query) {
+                $query->where('seat_status', 'booked')->orHas('passengers');
+            })
+            ->count();
     
         if ($bookedSeatsCount > 0) {
             return redirect()->back()->with('error', 'Cannot delete seats. There are booked seats for the schedule.');
@@ -88,6 +80,10 @@ class AdminSeatController extends Controller
         $fares = $schedules->ferries->fares;
 
         foreach ($fares as $fare) {
+            // Only the seats still missing for this class, otherwise a partly filled schedule goes over capacity
+            $existingSeats = Seat::where('schedule_id', $scheduleId)->where('class', $fare->type)->count();
+            $missingSeats = $fare->seats - $existingSeats;
+
             // Retrieve the last seat for the current class and schedule
             $lastSeat = Seat::where('schedule_id', $scheduleId)
                 ->where('class', $fare->type)
@@ -97,12 +93,17 @@ class AdminSeatController extends Controller
             // If there is a last seat, extract the seat number and continue from the next one
             if ($lastSeat) {
                 $lastSeatNumber = $lastSeat->seat_number;
-                preg_match('/([A-Za-z]+)(\d+)/', $lastSeatNumber, $matches);
-                $prefix = $matches[1];
-                $lastNumber = (int)$matches[2];
+                // Seat numbers can be edited by hand, fall back when the last one is not like "E12"
+                if (preg_match('/([A-Za-z]+)(\d+)/', $lastSeatNumber, $matches)) {
+                    $prefix = $matches[1];
+                    $lastNumber = (int)$matches[2];
+                } else {
+                    $prefix = $fare->type[0];
+                    $lastNumber = $existingSeats;
+                }
     
                 // Continue the loop from the next seat number
-                for ($i = 1; $i <= $fare->seats; $i++) {
+                for ($i = 1; $i <= $missingSeats; $i++) {
                     $nextSeatNumber = $prefix . ($lastNumber + $i);
                     $seatsToInsert[] = [
                         'ferry_id' => $ferryId,
@@ -139,19 +140,27 @@ class AdminSeatController extends Controller
 
     public function editSeat(Request $request, $seatId)
     {
-        // Validate the form data
-        $request->validate([
-            'seat_number' => 'required|string',
-            'class' => 'required|string',
-            'seat_status' => 'required|string|in:available,booked',
-        ]);
-
         // Find the seat by ID
         $seat = Seat::find($seatId);
 
         // Check if the seat exists
         if (!$seat) {
             return redirect()->back()->with('error', 'Seat not found.');
+        }
+
+        // Validate the form data
+        $request->validate([
+            // (schedule_id, seat_number) is a unique index: a duplicate must fail here, not in the database
+            'seat_number' => ['required', 'string', 'max:255', Rule::unique('seats', 'seat_number')->where('schedule_id', $seat->schedule_id)->ignore($seat->id)],
+            'class' => 'required|string|max:255',
+            'seat_status' => 'required|string|in:available,booked',
+        ], [
+            'seat_number.unique' => 'Another seat of this schedule already has that number.',
+        ]);
+
+        // Freeing a seat a passenger still holds would let it be booked twice
+        if ($request->input('seat_status') == 'available' && $seat->passengers()->exists()) {
+            return redirect()->back()->with('error', 'Cannot set the seat as available. A passenger is assigned to it.');
         }
 
         // Update seat attributes

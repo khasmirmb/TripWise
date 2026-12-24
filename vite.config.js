@@ -8,6 +8,7 @@ export default defineConfig({
                 'resources/js/admin.js',
                 'resources/js/staff.js',
                 'resources/js/app.js',
+                'resources/js/hero-scene.js',
                 'resources/css/app.css',
             ],
             refresh: true,
