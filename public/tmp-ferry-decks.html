@@ -1,0 +1,682 @@
+<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get("t") ?? "light"</script><link rel="stylesheet" href="/build/assets/app-fcc90152.css"></head><body class="bg-base-100 text-base-content"><div style="max-width:60rem;margin:2rem auto;padding:0 1rem" class="space-y-10">
+  <div class="ferry" role="group" aria-label="Three decks"
+     data-wide     style="--deck: 1; --n: 3; --rows-max: 12"
+    x-data="{
+        deck: 1,
+        dir: '',
+        decks: JSON.parse('[{\u0022name\u0022:\u0022Upper deck\u0022,\u0022class\u0022:\u0022Aircon\u0022},{\u0022name\u0022:\u0022Deck 2\u0022,\u0022class\u0022:\u0022Tourist\u0022},{\u0022name\u0022:\u0022Main deck\u0022,\u0022class\u0022:\u0022Economy\u0022}]'),
+        go(i) {
+            i = Math.max(0, Math.min(this.decks.length - 1, i))
+            if (i === this.deck) return
+            this.dir = i < this.deck ? 'up' : 'down'
+            this.deck = i
+        },
+    }"
+        :style="{ '--deck': deck }" :data-dir="dir"
+    @keydown.up.prevent="go(deck - 1)" @keydown.down.prevent="go(deck + 1)">
+
+    <div class="ferry-bar">
+        <p class="ferry-title" aria-live="polite">
+            <strong class="font-display" x-text="decks[deck].name">Deck 2</strong>
+            <span x-text="decks[deck].class">Tourist</span>
+                            <small>Deck <span x-text="deck + 1">2</span> of 3</small>
+                                </p>
+
+                    <div class="ferry-nav">
+                
+                <button type="button" @click="go(deck - 1)" :aria-disabled="deck === 0" aria-disabled="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>
+                    Deck up
+                </button>
+                <button type="button" @click="go(deck + 1)" :aria-disabled="deck === decks.length - 1" aria-disabled="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                    Deck down
+                </button>
+            </div>
+            </div>
+
+    <div class="ferry-stage">
+                    <section class="ferry-deck" style="--i: 0" aria-label="Upper deck, Aircon, 24 seats"
+                data-pos="above"
+                :data-pos="deck > 0 ? 'above' : deck < 0 ? 'below' : 'active'"
+                @click="go(0)">
+                <p class="ferry-tag"><strong>Upper deck</strong> Aircon &middot; 24 seats</p>
+
+                
+                <div class="ferry-hull"  inert                                             :inert="deck !== 0"
+                    >
+                    <div class="ferry-bow">
+                        <svg class="ferry-bow-up" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C0 62 20 24 50 0c30 24 50 62 50 100" vector-effect="non-scaling-stroke" /></svg>
+                        <svg class="ferry-bow-right" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0c38 0 76 20 100 50C76 80 38 100 0 100" vector-effect="non-scaling-stroke" /></svg>
+                        <span>Bow</span>
+                    </div>
+
+                    <div class="ferry-body">
+                        <div class="ferry-seats" style="--side: 2; --rows: 6">
+                                                            <span class="ferry-row" style="--r: 1; --c: 3" aria-hidden="true">1</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 1; --c: 1">1</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 2">2</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 4">3</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 5">4</span>
+                                                                                                                                <span class="ferry-row" style="--r: 2; --c: 3" aria-hidden="true">2</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 2; --c: 1">5</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 2">6</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 4">7</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 5">8</span>
+                                                                                                                                <span class="ferry-row" style="--r: 3; --c: 3" aria-hidden="true">3</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 3; --c: 1">9</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 2">10</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 4">11</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 5">12</span>
+                                                                                                                                <span class="ferry-row" style="--r: 4; --c: 3" aria-hidden="true">4</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 4; --c: 1">13</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 2">14</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 4">15</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 5">16</span>
+                                                                                                                                <span class="ferry-row" style="--r: 5; --c: 3" aria-hidden="true">5</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 5; --c: 1">17</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 2">18</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 4">19</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 5">20</span>
+                                                                                                                                <span class="ferry-row" style="--r: 6; --c: 3" aria-hidden="true">6</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 6; --c: 1">21</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 2">22</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 4">23</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 5">24</span>
+                                                                                                                        </div>
+
+                        <div class="ferry-stern">
+                            
+                            <span class="ferry-livery" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                                            <span class="ferry-stairs" title="Stairs between decks">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+                                    Stairs
+                                </span>
+                                                        <span>Stern</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+                    <section class="ferry-deck" style="--i: 1" aria-label="Deck 2, Tourist, 36 seats"
+                data-pos="active"
+                :data-pos="deck > 1 ? 'above' : deck < 1 ? 'below' : 'active'"
+                @click="go(1)">
+                <p class="ferry-tag"><strong>Deck 2</strong> Tourist &middot; 36 seats</p>
+
+                
+                <div class="ferry-hull"                                             :inert="deck !== 1"
+                    >
+                    <div class="ferry-bow">
+                        <svg class="ferry-bow-up" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C0 62 20 24 50 0c30 24 50 62 50 100" vector-effect="non-scaling-stroke" /></svg>
+                        <svg class="ferry-bow-right" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0c38 0 76 20 100 50C76 80 38 100 0 100" vector-effect="non-scaling-stroke" /></svg>
+                        <span>Bow</span>
+                    </div>
+
+                    <div class="ferry-body">
+                        <div class="ferry-seats" style="--side: 2; --rows: 9">
+                                                            <span class="ferry-row" style="--r: 1; --c: 3" aria-hidden="true">1</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 1; --c: 1">1</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 2">2</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 4">3</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 5">4</span>
+                                                                                                                                <span class="ferry-row" style="--r: 2; --c: 3" aria-hidden="true">2</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 2; --c: 1">5</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 2">6</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 4">7</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 5">8</span>
+                                                                                                                                <span class="ferry-row" style="--r: 3; --c: 3" aria-hidden="true">3</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 3; --c: 1">9</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 2">10</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 4">11</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 5">12</span>
+                                                                                                                                <span class="ferry-row" style="--r: 4; --c: 3" aria-hidden="true">4</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 4; --c: 1">13</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 2">14</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 4">15</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 5">16</span>
+                                                                                                                                <span class="ferry-row" style="--r: 5; --c: 3" aria-hidden="true">5</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 5; --c: 1">17</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 2">18</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 4">19</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 5">20</span>
+                                                                                                                                <span class="ferry-row" style="--r: 6; --c: 3" aria-hidden="true">6</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 6; --c: 1">21</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 2">22</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 4">23</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 5">24</span>
+                                                                                                                                <span class="ferry-row" style="--r: 7; --c: 3" aria-hidden="true">7</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 7; --c: 1">25</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 2">26</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 4">27</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 5">28</span>
+                                                                                                                                <span class="ferry-row" style="--r: 8; --c: 3" aria-hidden="true">8</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 8; --c: 1">29</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 2">30</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 4">31</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 5">32</span>
+                                                                                                                                <span class="ferry-row" style="--r: 9; --c: 3" aria-hidden="true">9</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 9; --c: 1">33</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 2">34</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 4">35</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 5">36</span>
+                                                                                                                        </div>
+
+                        <div class="ferry-stern">
+                            
+                            <span class="ferry-livery" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                                            <span class="ferry-stairs" title="Stairs between decks">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+                                    Stairs
+                                </span>
+                                                        <span>Stern</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+                    <section class="ferry-deck" style="--i: 2" aria-label="Main deck, Economy, 48 seats"
+                data-pos="below"
+                :data-pos="deck > 2 ? 'above' : deck < 2 ? 'below' : 'active'"
+                @click="go(2)">
+                <p class="ferry-tag"><strong>Main deck</strong> Economy &middot; 48 seats</p>
+
+                
+                <div class="ferry-hull"  inert                                             :inert="deck !== 2"
+                    >
+                    <div class="ferry-bow">
+                        <svg class="ferry-bow-up" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C0 62 20 24 50 0c30 24 50 62 50 100" vector-effect="non-scaling-stroke" /></svg>
+                        <svg class="ferry-bow-right" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0c38 0 76 20 100 50C76 80 38 100 0 100" vector-effect="non-scaling-stroke" /></svg>
+                        <span>Bow</span>
+                    </div>
+
+                    <div class="ferry-body">
+                        <div class="ferry-seats" style="--side: 2; --rows: 12">
+                                                            <span class="ferry-row" style="--r: 1; --c: 3" aria-hidden="true">1</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 1; --c: 1">1</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 2">2</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 4">3</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 5">4</span>
+                                                                                                                                <span class="ferry-row" style="--r: 2; --c: 3" aria-hidden="true">2</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 2; --c: 1">5</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 2">6</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 4">7</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 5">8</span>
+                                                                                                                                <span class="ferry-row" style="--r: 3; --c: 3" aria-hidden="true">3</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 3; --c: 1">9</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 2">10</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 4">11</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 5">12</span>
+                                                                                                                                <span class="ferry-row" style="--r: 4; --c: 3" aria-hidden="true">4</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 4; --c: 1">13</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 2">14</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 4">15</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 5">16</span>
+                                                                                                                                <span class="ferry-row" style="--r: 5; --c: 3" aria-hidden="true">5</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 5; --c: 1">17</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 2">18</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 4">19</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 5">20</span>
+                                                                                                                                <span class="ferry-row" style="--r: 6; --c: 3" aria-hidden="true">6</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 6; --c: 1">21</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 2">22</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 4">23</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 5">24</span>
+                                                                                                                                <span class="ferry-row" style="--r: 7; --c: 3" aria-hidden="true">7</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 7; --c: 1">25</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 2">26</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 4">27</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 5">28</span>
+                                                                                                                                <span class="ferry-row" style="--r: 8; --c: 3" aria-hidden="true">8</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 8; --c: 1">29</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 2">30</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 4">31</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 5">32</span>
+                                                                                                                                <span class="ferry-row" style="--r: 9; --c: 3" aria-hidden="true">9</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 9; --c: 1">33</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 2">34</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 4">35</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 5">36</span>
+                                                                                                                                <span class="ferry-row" style="--r: 10; --c: 3" aria-hidden="true">10</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 10; --c: 1">37</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 2">38</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 4">39</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 5">40</span>
+                                                                                                                                <span class="ferry-row" style="--r: 11; --c: 3" aria-hidden="true">11</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 11; --c: 1">41</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 2">42</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 4">43</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 5">44</span>
+                                                                                                                                <span class="ferry-row" style="--r: 12; --c: 3" aria-hidden="true">12</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 12; --c: 1">45</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 2">46</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 4">47</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 5">48</span>
+                                                                                                                        </div>
+
+                        <div class="ferry-stern">
+                            
+                            <span class="ferry-livery" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                                            <span class="ferry-stairs" title="Stairs between decks">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+                                    Stairs
+                                </span>
+                                                        <span>Stern</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            </div>
+</div>
+
+    <style>
+        [x-cloak] { display: none !important; }
+
+        /* .ferry-key: a seat legend outside the drawing can reuse the seat styles */
+        .ferry, .ferry-key { --line: oklch(var(--bc) / .32); --edge: oklch(var(--bc) / .18); }
+        .ferry {
+            container: ferry / inline-size;
+            --seat: 40px;
+            --gap: 5px;
+            --aisle: 28px;
+            --peek: 104px;
+            --above: min(1, var(--deck));
+            --below: min(1, calc(var(--n) - 1 - var(--deck)));
+        }
+        .ferry-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .75rem; }
+        .ferry-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: .25rem .6rem; }
+        .ferry-title strong { font-size: 1.25rem; font-weight: 700; }
+        .ferry-title small { font-size: .8125rem; color: oklch(var(--bc) / .65); }
+        .ferry-title .ferry-note { flex-basis: 100%; color: oklch(var(--bc)); font-weight: 500; }
+
+        .ferry-nav { display: flex; }
+        .ferry-nav button {
+            display: inline-flex; align-items: center; gap: .4rem; min-height: 2.5rem; padding: 0 .9rem;
+            border: 1.25px solid oklch(var(--bc) / .8); background: oklch(var(--b1)); font-size: .875rem; font-weight: 600;
+            box-shadow: 0 3px 0 oklch(var(--bc) / .8);
+            transition: translate .15s ease-out, box-shadow .15s ease-out;
+        }
+        .ferry-nav button:first-child { border-radius: 10px 0 0 10px; }
+        .ferry-nav button:last-child { border-radius: 0 10px 10px 0; margin-left: -1.25px; }
+        .ferry-nav button:active:not([aria-disabled=true]) { translate: 0 3px; box-shadow: 0 0 0 oklch(var(--bc) / .8); }
+        .ferry-nav button:focus-visible { outline: 2px solid oklch(var(--p)); outline-offset: 2px; z-index: 1; }
+        .ferry-nav button[aria-disabled=true] { color: oklch(var(--bc) / .35); cursor: not-allowed; }
+        .ferry-nav svg { width: 1.1rem; height: 1.1rem; }
+
+        /* The stage: only the deck in front takes up room, the others peek in above and below it */
+        .ferry-stage {
+            position: relative;
+            overflow: hidden;
+            padding: calc(var(--above) * var(--peek) + 1.5rem) .75rem calc(var(--below) * var(--peek) + 1.5rem);
+            border: 1px solid oklch(var(--b3));
+            border-radius: var(--rounded-box, 1rem);
+            background: oklch(var(--b2));
+        }
+        .ferry-deck { position: relative; z-index: 2; width: max-content; margin-inline: auto; }
+        .ferry-deck:not([data-pos=active]) { position: absolute; z-index: 1; left: 50%; opacity: .75; cursor: pointer; }
+        .ferry-deck[data-pos=above] {
+            --a: calc(var(--deck) - var(--i));
+            bottom: calc(100% - var(--peek) - 1rem + (var(--a) - 1) * 2.5rem);
+            transform-origin: 50% 100%;
+            transform: translateX(-50%) perspective(60rem) rotateX(58deg) rotateZ(-24deg) scale(.5);
+        }
+        .ferry-deck[data-pos=below] {
+            --a: calc(var(--i) - var(--deck));
+            top: calc(100% - var(--peek) + (var(--a) - 1) * 2.5rem);
+            transform-origin: 50% 0;
+            transform: translateX(-50%) perspective(60rem) rotateX(58deg) rotateZ(-24deg) scale(.5);
+        }
+        .ferry[data-dir=up] .ferry-deck[data-pos=active] { animation: ferry-from-above .36s cubic-bezier(.2, .7, .2, 1) both; }
+        .ferry[data-dir=down] .ferry-deck[data-pos=active] { animation: ferry-from-below .36s cubic-bezier(.2, .7, .2, 1) both; }
+        @keyframes ferry-from-above { from { opacity: 0; transform: perspective(60rem) translateY(-3rem) rotateX(40deg) scale(.9); } }
+        @keyframes ferry-from-below { from { opacity: 0; transform: perspective(60rem) translateY(3rem) rotateX(40deg) scale(.9); } }
+
+        /* Names a deck that is not in front; the bar above names the one that is */
+        .ferry-tag { position: absolute; bottom: 100%; left: 0; padding-bottom: .5rem; font-size: 1.5rem; white-space: nowrap; color: oklch(var(--bc) / .8); }
+        .ferry-deck[data-pos=active] .ferry-tag { visibility: hidden; }
+        .ferry-tag strong { color: oklch(var(--bc)); font-weight: 600; }
+
+        /* The hull: pointed bow, squared stern. A hard offset shadow gives the plate its thickness */
+        .ferry-hull { display: flex; flex-direction: column; filter: drop-shadow(0 7px 0 var(--edge)); }
+        .ferry-bow { position: relative; flex: none; height: 5.5rem; display: grid; place-items: end center; padding-bottom: .5rem; }
+        .ferry-bow svg { position: absolute; inset: 0 0 -1px; width: 100%; height: calc(100% + 1px); overflow: visible; }
+        .ferry-bow path { fill: oklch(var(--b1)); stroke: var(--line); stroke-width: 1.25; }
+        .ferry-bow-right { display: none; }
+        .ferry-bow span, .ferry-stern { position: relative; font-size: .6875rem; letter-spacing: .06em; color: oklch(var(--bc) / .6); }
+        .ferry-body {
+            display: flex; flex-direction: column;
+            border: 1.25px solid var(--line); border-top: 0; border-radius: 0 0 14px 14px;
+            background: oklch(var(--b1));
+        }
+        .ferry-stern { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin: 0 14px 1.1rem; padding: .6rem 0; border-top: 1px dashed var(--line); }
+        .ferry-livery { position: absolute; inset: auto 0 -.85rem; display: flex; flex-direction: column; height: 10px; }
+        .ferry-livery i { flex: 1; }
+        .ferry-livery i:nth-child(1) { background: #d7263d; }
+        .ferry-livery i:nth-child(2) { background: #f2b705; }
+        .ferry-livery i:nth-child(3) { background: #1b9e5a; }
+        .ferry-livery i:nth-child(4) { background: #1769c2; }
+        .ferry-livery i:nth-child(5) { background: #e8590c; }
+        .ferry-stairs { display: inline-flex; align-items: center; gap: .25rem; }
+        .ferry-stairs svg { width: 1rem; height: 1rem; }
+        .ferry-stern > :last-child { margin-inline-start: auto; }
+
+        .ferry-seats {
+            position: relative;
+            display: grid; gap: var(--gap); justify-content: center;
+            grid-template-columns: repeat(var(--side), var(--seat)) var(--aisle) repeat(var(--side), var(--seat));
+            grid-auto-rows: var(--seat);
+            padding: 4px 14px 16px;
+        }
+        .ferry-seats::before { content: ""; grid-column: calc(var(--side) + 1); grid-row: 1 / span var(--rows); border-radius: 6px; background: oklch(var(--b2)); }
+        .ferry-row, .ferry-seat { grid-column: var(--c); grid-row: var(--r); }
+        .ferry-row { display: grid; place-items: center; font-size: .625rem; font-variant-numeric: tabular-nums; color: oklch(var(--bc) / .55); }
+
+        /* A seat: rounded pan, thick backrest on the stern side, a few hard shadows for height */
+        .ferry-seat {
+            display: grid; place-items: center;
+            border: 1.5px solid var(--line); border-bottom-width: 7px; border-radius: 9px 9px 10px 10px;
+            background: oklch(var(--b1)); color: oklch(var(--bc));
+            font-size: .6875rem; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+            box-shadow: 0 1px 0 var(--edge), 0 2px 0 var(--edge), 0 3px 0 var(--edge);
+            transition: translate .12s ease-out, border-color .12s, background-color .12s;
+        }
+        .ferry-seat svg { width: 1rem; height: 1rem; }
+        button.ferry-seat[data-state=available] { cursor: pointer; }
+        button.ferry-seat[data-state=available]:hover { border-color: oklch(var(--p)); translate: 0 -2px; }
+        button.ferry-seat[data-state=available]:active { translate: 0 2px; box-shadow: none; }
+        .ferry-seat:focus-visible { outline: 2px solid oklch(var(--p)); outline-offset: 2px; }
+        .ferry-seat[aria-pressed=true] { border-color: oklch(var(--p)); background: oklch(var(--p) / .18); outline: 2px solid oklch(var(--p)); outline-offset: 2px; translate: 0 -2px; }
+        .ferry-seat[data-state=taken] { border-color: oklch(var(--b3)); background: oklch(var(--b3)); color: oklch(var(--bc) / .5); box-shadow: none; cursor: not-allowed; }
+        .ferry-seat[data-state=yours] { border-color: oklch(var(--p)); background: oklch(var(--p)); color: oklch(var(--pc)); font-size: .9375rem; font-weight: 700; }
+        /* Not this passenger's deck: free seats lie flat and pale */
+        .ferry-hull[data-locked] .ferry-seat[data-state=available] { border-color: oklch(var(--bc) / .16); color: oklch(var(--bc) / .5); box-shadow: none; }
+
+        /* Room to lay the ship lengthwise: decks become tilted planes that travel between the positions */
+        @container ferry (min-width: 50rem) {
+            /* (a container cannot restyle itself from its own query, so the sizes are set on the stage) */
+            .ferry[data-wide] .ferry-stage { --seat: clamp(40px, (100cqw - 17rem) / var(--rows-max) - var(--gap), 46px); --peek: 150px; display: grid; place-items: center; perspective: 1700px; perspective-origin: 50% 35%; transition: padding .4s cubic-bezier(.2, .7, .2, 1); }
+            .ferry[data-wide] .ferry-deck {
+                position: relative; inset: auto; grid-area: 1 / 1; margin: 0;
+                transform-origin: 50% 50%; animation: none;
+                transition: transform .4s cubic-bezier(.2, .7, .2, 1), opacity .4s;
+            }
+            .ferry[data-wide] .ferry-deck[data-pos=active] { transform: rotateX(18deg) rotateZ(-2deg); }
+            /* translateZ: decks under one perspective are painted by depth, so the others are pushed behind the one in front */
+            .ferry[data-wide] .ferry-deck[data-pos=above] { transform: translateY(calc(-50% - var(--peek) / 2 + 1rem - (var(--a) - 1) * 3rem)) translateZ(-22rem) rotateX(62deg) rotateZ(-26deg) scale(.72); }
+            .ferry[data-wide] .ferry-deck[data-pos=below] { transform: translateY(calc(50% + var(--peek) / 2 + 1.5rem + (var(--a) - 1) * 3rem)) translateZ(-22rem) rotateX(62deg) rotateZ(-26deg) scale(.72); }
+
+            .ferry[data-wide] .ferry-hull { flex-direction: row-reverse; }
+            .ferry[data-wide] .ferry-bow { width: 7.5rem; height: auto; place-items: center start; padding: 0 0 0 .25rem; }
+            .ferry[data-wide] .ferry-bow svg { inset: 0 0 0 -1px; width: calc(100% + 1px); height: 100%; }
+            .ferry[data-wide] .ferry-bow-up { display: none; }
+            .ferry[data-wide] .ferry-bow-right { display: block; }
+            .ferry[data-wide] .ferry-body { flex-direction: row-reverse; border: 1.25px solid var(--line); border-right: 0; border-radius: 14px 0 0 14px; }
+            .ferry[data-wide] .ferry-stern { flex-direction: column-reverse; margin: 14px 0 14px 1.1rem; padding: 0 .6rem; border-top: 0; border-right: 1px dashed var(--line); }
+            .ferry[data-wide] .ferry-livery { inset: 0 auto 0 -.65rem; flex-direction: row; width: 10px; height: auto; }
+            .ferry[data-wide] .ferry-stern > span:not(.ferry-livery) { writing-mode: vertical-rl; rotate: 180deg; }
+            .ferry[data-wide] .ferry-stern > :last-child { margin: auto 0 0; }
+            .ferry[data-wide] .ferry-stairs { margin-bottom: auto; }
+            .ferry[data-wide] .ferry-seats {
+                grid-template-columns: repeat(var(--rows), var(--seat));
+                grid-template-rows: repeat(var(--side), var(--seat)) var(--aisle) repeat(var(--side), var(--seat));
+                padding: 14px 4px 18px 16px;
+            }
+            .ferry[data-wide] .ferry-seats::before { grid-row: calc(var(--side) + 1); grid-column: 1 / span var(--rows); }
+            /* Row 1 is at the bow, which is now on the right */
+            .ferry[data-wide] .ferry-row, .ferry[data-wide] .ferry-seat { grid-column: calc(var(--rows) + 1 - var(--r)); grid-row: var(--c); }
+            .ferry[data-wide] .ferry-seat { border-bottom-width: 1.5px; border-left-width: 7px; border-radius: 10px 9px 9px 10px; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .ferry .ferry-stage, .ferry .ferry-deck, .ferry .ferry-seat, .ferry-nav button { transition: none !important; animation: none !important; }
+            .ferry[data-wide] .ferry-deck[data-pos=active] { transform: none; }
+        }
+    </style>
+  <div class="ferry" role="group" aria-label="Long deck"
+        style="--deck: 0; --n: 2; --rows-max: 17"
+    x-data="{
+        deck: 0,
+        dir: '',
+        decks: JSON.parse('[{\u0022name\u0022:\u0022Upper deck\u0022,\u0022class\u0022:\u0022Aircon\u0022},{\u0022name\u0022:\u0022Main deck\u0022,\u0022class\u0022:\u0022Economy\u0022}]'),
+        go(i) {
+            i = Math.max(0, Math.min(this.decks.length - 1, i))
+            if (i === this.deck) return
+            this.dir = i < this.deck ? 'up' : 'down'
+            this.deck = i
+        },
+    }"
+        :style="{ '--deck': deck }" :data-dir="dir"
+    @keydown.up.prevent="go(deck - 1)" @keydown.down.prevent="go(deck + 1)">
+
+    <div class="ferry-bar">
+        <p class="ferry-title" aria-live="polite">
+            <strong class="font-display" x-text="decks[deck].name">Upper deck</strong>
+            <span x-text="decks[deck].class">Aircon</span>
+                            <small>Deck <span x-text="deck + 1">1</span> of 2</small>
+                                </p>
+
+                    <div class="ferry-nav">
+                
+                <button type="button" @click="go(deck - 1)" :aria-disabled="deck === 0" aria-disabled="true">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 15.75 7.5-7.5 7.5 7.5" /></svg>
+                    Deck up
+                </button>
+                <button type="button" @click="go(deck + 1)" :aria-disabled="deck === decks.length - 1" aria-disabled="false">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                    Deck down
+                </button>
+            </div>
+            </div>
+
+    <div class="ferry-stage">
+                    <section class="ferry-deck" style="--i: 0" aria-label="Upper deck, Aircon, 24 seats"
+                data-pos="active"
+                :data-pos="deck > 0 ? 'above' : deck < 0 ? 'below' : 'active'"
+                @click="go(0)">
+                <p class="ferry-tag"><strong>Upper deck</strong> Aircon &middot; 24 seats</p>
+
+                
+                <div class="ferry-hull"                                             :inert="deck !== 0"
+                    >
+                    <div class="ferry-bow">
+                        <svg class="ferry-bow-up" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C0 62 20 24 50 0c30 24 50 62 50 100" vector-effect="non-scaling-stroke" /></svg>
+                        <svg class="ferry-bow-right" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0c38 0 76 20 100 50C76 80 38 100 0 100" vector-effect="non-scaling-stroke" /></svg>
+                        <span>Bow</span>
+                    </div>
+
+                    <div class="ferry-body">
+                        <div class="ferry-seats" style="--side: 2; --rows: 6">
+                                                            <span class="ferry-row" style="--r: 1; --c: 3" aria-hidden="true">1</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 1; --c: 1">1</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 2">2</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 4">3</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 5">4</span>
+                                                                                                                                <span class="ferry-row" style="--r: 2; --c: 3" aria-hidden="true">2</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 2; --c: 1">5</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 2">6</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 4">7</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 5">8</span>
+                                                                                                                                <span class="ferry-row" style="--r: 3; --c: 3" aria-hidden="true">3</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 3; --c: 1">9</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 2">10</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 4">11</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 5">12</span>
+                                                                                                                                <span class="ferry-row" style="--r: 4; --c: 3" aria-hidden="true">4</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 4; --c: 1">13</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 2">14</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 4">15</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 5">16</span>
+                                                                                                                                <span class="ferry-row" style="--r: 5; --c: 3" aria-hidden="true">5</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 5; --c: 1">17</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 2">18</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 4">19</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 5">20</span>
+                                                                                                                                <span class="ferry-row" style="--r: 6; --c: 3" aria-hidden="true">6</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 6; --c: 1">21</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 2">22</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 4">23</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 5">24</span>
+                                                                                                                        </div>
+
+                        <div class="ferry-stern">
+                            
+                            <span class="ferry-livery" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                                            <span class="ferry-stairs" title="Stairs between decks">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+                                    Stairs
+                                </span>
+                                                        <span>Stern</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+                    <section class="ferry-deck" style="--i: 1" aria-label="Main deck, Economy, 100 seats"
+                data-pos="below"
+                :data-pos="deck > 1 ? 'above' : deck < 1 ? 'below' : 'active'"
+                @click="go(1)">
+                <p class="ferry-tag"><strong>Main deck</strong> Economy &middot; 100 seats</p>
+
+                
+                <div class="ferry-hull"  inert                                             :inert="deck !== 1"
+                    >
+                    <div class="ferry-bow">
+                        <svg class="ferry-bow-up" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 100C0 62 20 24 50 0c30 24 50 62 50 100" vector-effect="non-scaling-stroke" /></svg>
+                        <svg class="ferry-bow-right" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0c38 0 76 20 100 50C76 80 38 100 0 100" vector-effect="non-scaling-stroke" /></svg>
+                        <span>Bow</span>
+                    </div>
+
+                    <div class="ferry-body">
+                        <div class="ferry-seats" style="--side: 3; --rows: 17">
+                                                            <span class="ferry-row" style="--r: 1; --c: 4" aria-hidden="true">1</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 1; --c: 1">1</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 2">2</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 3">3</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 5">4</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 6">5</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 1; --c: 7">6</span>
+                                                                                                                                <span class="ferry-row" style="--r: 2; --c: 4" aria-hidden="true">2</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 2; --c: 1">7</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 2">8</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 3">9</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 5">10</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 6">11</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 2; --c: 7">12</span>
+                                                                                                                                <span class="ferry-row" style="--r: 3; --c: 4" aria-hidden="true">3</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 3; --c: 1">13</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 2">14</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 3">15</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 5">16</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 6">17</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 3; --c: 7">18</span>
+                                                                                                                                <span class="ferry-row" style="--r: 4; --c: 4" aria-hidden="true">4</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 4; --c: 1">19</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 2">20</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 3">21</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 5">22</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 6">23</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 4; --c: 7">24</span>
+                                                                                                                                <span class="ferry-row" style="--r: 5; --c: 4" aria-hidden="true">5</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 5; --c: 1">25</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 2">26</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 3">27</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 5">28</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 6">29</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 5; --c: 7">30</span>
+                                                                                                                                <span class="ferry-row" style="--r: 6; --c: 4" aria-hidden="true">6</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 6; --c: 1">31</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 2">32</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 3">33</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 5">34</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 6">35</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 6; --c: 7">36</span>
+                                                                                                                                <span class="ferry-row" style="--r: 7; --c: 4" aria-hidden="true">7</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 7; --c: 1">37</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 2">38</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 3">39</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 5">40</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 6">41</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 7; --c: 7">42</span>
+                                                                                                                                <span class="ferry-row" style="--r: 8; --c: 4" aria-hidden="true">8</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 8; --c: 1">43</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 2">44</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 3">45</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 5">46</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 6">47</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 8; --c: 7">48</span>
+                                                                                                                                <span class="ferry-row" style="--r: 9; --c: 4" aria-hidden="true">9</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 9; --c: 1">49</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 2">50</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 3">51</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 5">52</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 6">53</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 9; --c: 7">54</span>
+                                                                                                                                <span class="ferry-row" style="--r: 10; --c: 4" aria-hidden="true">10</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 10; --c: 1">55</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 2">56</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 3">57</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 5">58</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 6">59</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 10; --c: 7">60</span>
+                                                                                                                                <span class="ferry-row" style="--r: 11; --c: 4" aria-hidden="true">11</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 11; --c: 1">61</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 2">62</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 3">63</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 5">64</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 6">65</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 11; --c: 7">66</span>
+                                                                                                                                <span class="ferry-row" style="--r: 12; --c: 4" aria-hidden="true">12</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 12; --c: 1">67</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 2">68</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 3">69</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 5">70</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 6">71</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 12; --c: 7">72</span>
+                                                                                                                                <span class="ferry-row" style="--r: 13; --c: 4" aria-hidden="true">13</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 13; --c: 1">73</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 13; --c: 2">74</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 13; --c: 3">75</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 13; --c: 5">76</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 13; --c: 6">77</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 13; --c: 7">78</span>
+                                                                                                                                <span class="ferry-row" style="--r: 14; --c: 4" aria-hidden="true">14</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 14; --c: 1">79</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 14; --c: 2">80</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 14; --c: 3">81</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 14; --c: 5">82</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 14; --c: 6">83</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 14; --c: 7">84</span>
+                                                                                                                                <span class="ferry-row" style="--r: 15; --c: 4" aria-hidden="true">15</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 15; --c: 1">85</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 15; --c: 2">86</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 15; --c: 3">87</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 15; --c: 5">88</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 15; --c: 6">89</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 15; --c: 7">90</span>
+                                                                                                                                <span class="ferry-row" style="--r: 16; --c: 4" aria-hidden="true">16</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 16; --c: 1">91</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 16; --c: 2">92</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 16; --c: 3">93</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 16; --c: 5">94</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 16; --c: 6">95</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 16; --c: 7">96</span>
+                                                                                                                                <span class="ferry-row" style="--r: 17; --c: 4" aria-hidden="true">17</span>
+                                                                                                                                                <span class="ferry-seat" data-state="available" style="--r: 17; --c: 1">97</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 17; --c: 2">98</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 17; --c: 3">99</span>
+                                                                                                                                                                                    <span class="ferry-seat" data-state="available" style="--r: 17; --c: 5">100</span>
+                                                                                                                        </div>
+
+                        <div class="ferry-stern">
+                            
+                            <span class="ferry-livery" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+                                                            <span class="ferry-stairs" title="Stairs between decks">
+                                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 20h5v-5h5v-5h5V5h3" /></svg>
+                                    Stairs
+                                </span>
+                                                        <span>Stern</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            </div>
+</div>
+
+</div><script src="/livewire/livewire.js" data-csrf="x" data-update-uri="/livewire/update" data-navigate-once="true"></script></body></html>

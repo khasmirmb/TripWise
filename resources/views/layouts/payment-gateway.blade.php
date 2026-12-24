@@ -1,105 +1,97 @@
+{{-- The pay desk: method keys on top, the receipt they print underneath.
+     $amount, $method, $charge, $names, $money and $ink come from booking/payment.blade.php, whose <main> holds the payDesk state --}}
 @php
-    // Totals come from PaymentController (fares read from the database); the service
-    // charge depends on the method picked and is worked out again by the server on submit
-    $amount = $dep_total + $ret_total + $cargo_total - $totalDiscount;
-    $method = old('payment_method', 'counter');
-    $charge = round($amount * ($fees[$method] ?? 0), 2);
-    $methods = ['counter' => 'Over the counter', 'gcash' => 'GCash', 'paymaya' => 'Maya', 'grab_pay' => 'GrabPay', 'card' => 'Credit or debit card'];
+    $percent = fn ($rate) => rtrim(rtrim(number_format($rate * 100, 2), '0'), '.') . '%';
+    $methods = collect($names)->map(fn ($name, $value) => [$name, $value === 'counter' ? 'Pay at the port ticket office, no service charge' : '+ ' . $percent($fees[$value] ?? 0)])->all();
+    $each = $count_passenger ? ' × ' . $count_passenger : '';
+    $notch = 'absolute -top-3 size-6 rounded-full border border-base-300 bg-base-200';
 @endphp
 
-<form id="payment-form" method="post" action="{{ route('booking.payment.process') }}" class="card border border-base-300 bg-base-100 lg:sticky lg:top-24">
+<form id="payment-form" method="post" action="{{ route('booking.payment.process') }}"
+    @submit="sending ? $event.preventDefault() : sending = true" @pageshow.window="sending = false"
+    class="scroll-mt-20 overflow-hidden rounded-3xl border border-base-300 bg-base-100 [box-shadow:8px_8px_0_0_oklch(var(--b3))] lg:[@media(min-height:54rem)]:sticky lg:[@media(min-height:54rem)]:top-24">
     @csrf
-    <div class="card-body gap-5 p-4 sm:p-6">
-        <h2 class="card-title font-display">Payment</h2>
 
+    <div class="flex h-1.5" aria-hidden="true">
+        @foreach (['#d7263d', '#f2b705', '#1b9e5a', '#1769c2', '#e8590c'] as $stripe)
+            <span class="flex-1" style="background:{{ $stripe }}"></span>
+        @endforeach
+    </div>
+
+    <div class="px-5 pb-7 pt-6 sm:px-7">
         @if ($errors->any())
-            <div role="alert" class="alert alert-error">
-                <ul>
+            <div role="alert" class="mb-5 rounded-xl border-2 border-error px-4 py-3 font-medium text-error">
+                <ul class="space-y-1">
                     @foreach ($errors->all() as $error)
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
             </div>
         @endif
-        @if (session('error'))
-            <div role="alert" class="alert alert-error">{{ session('error') }}</div>
-        @endif
-        @if (session('success') || session('status'))
-            <div role="alert" class="alert alert-success">{{ session('success') ?? session('status') }}</div>
-        @endif
 
-        <fieldset class="space-y-2">
-            <legend class="mb-2 text-sm font-semibold">Payment method</legend>
-            @foreach ($methods as $value => $name)
-                <label class="flex cursor-pointer items-center gap-3 rounded-box border border-base-300 p-3 transition-colors has-[:checked]:border-primary has-[:checked]:bg-primary/10">
-                    <input type="radio" name="payment_method" value="{{ $value }}" class="radio radio-primary" @checked($method === $value)>
-                    <span>
-                        <span class="block font-medium">{{ $name }}</span>
-                        <span class="block text-sm text-base-content/70">
-                            {{ $value === 'counter' ? 'Pay at the port ticket office. No service charge.' : (($fees[$value] ?? 0) * 100) . '% service charge' }}
-                        </span>
-                    </span>
-                </label>
-            @endforeach
+        <fieldset>
+            <legend class="font-display text-2xl font-bold tracking-tight">How will you pay?</legend>
+            <p class="mb-4 mt-1 text-sm text-base-content/70">Online methods add a small service charge.</p>
+            @include('layouts.payment-methods', ['methods' => $methods, 'selected' => $method])
         </fieldset>
+    </div>
 
-        <dl class="space-y-2 border-t border-base-300 pt-4 text-sm">
-            <div class="flex items-center justify-between">
-                <dt class="text-base-content/70">Passengers</dt>
-                <dd class="font-medium">{{ $count_passenger }}</dd>
+    {{-- Torn along the dashes: the receipt for the choice above --}}
+    <div class="relative border-t-2 border-dashed border-base-300 px-5 pb-6 pt-6 sm:px-7">
+        <span class="{{ $notch }} -left-3" aria-hidden="true"></span>
+        <span class="{{ $notch }} -right-3" aria-hidden="true"></span>
+
+        <dl class="space-y-2.5">
+            <div class="flex items-baseline justify-between gap-4">
+                <dt class="text-base-content/70">Departure fare{{ $each }}</dt>
+                <dd class="font-semibold tabular-nums">{{ $money($dep_total) }}</dd>
             </div>
-            <div class="flex items-center justify-between">
-                <dt class="text-base-content/70">Departure fare</dt>
-                <dd class="font-medium">₱ {{ number_format($dep_total, 2) }}</dd>
-            </div>
-            @if (!is_null($return_date))
-                <div class="flex items-center justify-between">
-                    <dt class="text-base-content/70">Return fare</dt>
-                    <dd class="font-medium">₱ {{ number_format($ret_total, 2) }}</dd>
+            @if (! is_null($return_date))
+                <div class="flex items-baseline justify-between gap-4">
+                    <dt class="text-base-content/70">Return fare{{ $each }}</dt>
+                    <dd class="font-semibold tabular-nums">{{ $money($ret_total) }}</dd>
                 </div>
             @endif
             @if ($cargo_total > 0)
-                <div class="flex items-center justify-between">
+                <div class="flex items-baseline justify-between gap-4">
                     <dt class="text-base-content/70">Vehicles and cargo</dt>
-                    <dd class="font-medium">₱ {{ number_format($cargo_total, 2) }}</dd>
+                    <dd class="font-semibold tabular-nums">{{ $money($cargo_total) }}</dd>
                 </div>
             @endif
             @if ($totalDiscount > 0)
-                <div class="flex items-center justify-between">
+                <div class="flex items-baseline justify-between gap-4">
                     <dt class="text-base-content/70">Discount</dt>
-                    <dd class="font-medium">- ₱ {{ number_format($totalDiscount, 2) }}</dd>
+                    <dd class="font-semibold tabular-nums">- {{ $money($totalDiscount) }}</dd>
                 </div>
             @endif
-            <div class="flex items-center justify-between">
-                <dt class="text-base-content/70">Service charge</dt>
-                <dd id="service_charge" class="font-medium">₱ {{ number_format($charge, 2) }}</dd>
-            </div>
-            <div class="flex items-center justify-between border-t border-base-300 pt-3">
-                <dt class="text-base font-medium">Amount due</dt>
-                <dd id="total_amount" class="font-display text-2xl font-bold" aria-live="polite">₱ {{ number_format($amount + $charge, 2) }}</dd>
+            <div x-ref="charge" class="flex items-baseline justify-between gap-4">
+                <dt class="text-base-content/70">
+                    Service charge<span x-show="online" x-text="', ' + name + ' ' + percent(rate)" @if ($method === 'counter') style="display: none" @endif>, {{ $names[$method] }} {{ $percent($fees[$method] ?? 0) }}</span>
+                </dt>
+                <dd id="service_charge" class="font-semibold tabular-nums" :class="online || 'text-success'" x-text="online ? peso(charge) : 'None'">{{ $method === 'counter' ? 'None' : $money($charge) }}</dd>
             </div>
         </dl>
 
-        <button type="submit" class="btn btn-accent btn-block">Confirm booking</button>
-        <p class="text-sm text-base-content/70">Online methods continue to the payment page. Over-the-counter bookings stay pending until paid at the port.</p>
-        <a href="{{ route('booking.passenger.show') }}" class="btn btn-ghost btn-sm btn-block">Edit passenger details</a>
+        <div class="mt-4 flex items-end justify-between gap-4 border-t-2 border-base-content pt-4">
+            <p class="pb-1 font-semibold">Amount due <span class="block text-sm font-normal text-base-content/70" x-text="online ? 'paid online now' : 'paid at the port'">{{ $method === 'counter' ? 'paid at the port' : 'paid online now' }}</span></p>
+            {{-- The figure rolls to its new value; screen readers get only the final one --}}
+            <p id="total_amount" aria-live="polite">
+                <span class="whitespace-nowrap font-display text-4xl font-extrabold leading-none tracking-tight tabular-nums" aria-hidden="true" x-text="peso(shown)">{{ $money($amount + $charge) }}</span>
+                <span class="sr-only" x-text="peso(total)">{{ $money($amount + $charge) }}</span>
+            </p>
+        </div>
+
+        <button type="submit" :aria-busy="sending" class="{{ $ink }} mt-6 hidden min-h-14 w-[calc(100%-4px)] text-lg lg:flex">
+            <span x-text="sending ? 'Saving your booking' : (online ? 'Continue to ' + name : 'Confirm booking')">{{ $method === 'counter' ? 'Confirm booking' : 'Continue to ' . $names[$method] }}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" /></svg>
+        </button>
+
+        <p class="mt-5 text-sm text-base-content/70 lg:mt-6" x-text="online
+            ? 'Next is the ' + name + ' payment page. Your booking is confirmed as soon as the payment goes through.'
+            : 'Your booking is saved as pending. Pay at the port ticket office to confirm it, then choose your seats.'">
+            {{ $method === 'counter'
+                ? 'Your booking is saved as pending. Pay at the port ticket office to confirm it, then choose your seats.'
+                : 'Next is the ' . $names[$method] . ' payment page. Your booking is confirmed as soon as the payment goes through.' }}
+        </p>
     </div>
 </form>
-
-<script>
-    // Shows the service charge of the selected method; rates come from config('services.payment.fees')
-    (function () {
-        const fees = @json($fees), amount = @json((float) $amount);
-        const form = document.getElementById('payment-form');
-        const peso = (n) => '₱ ' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-        function sync() {
-            const charge = Math.round(amount * (fees[form.elements.payment_method.value] ?? 0) * 100) / 100;
-            document.getElementById('service_charge').textContent = peso(charge);
-            document.getElementById('total_amount').textContent = peso(amount + charge);
-        }
-
-        form.addEventListener('change', sync);
-        sync();
-    })();
-</script>

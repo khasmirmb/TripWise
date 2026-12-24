@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<script>document.documentElement.dataset.theme = new URLSearchParams(location.search).get('theme') ?? 'light';</script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Inter:wght@400;500;600;700&display=swap">
+<script>
+// other agents rebuild the assets, which renames the CSS file: read its current name
+const x = new XMLHttpRequest(); x.open('GET', '/build/manifest.json?' + Date.now(), false); x.send();
+document.write('<link rel="stylesheet" href="/build/' + JSON.parse(x.responseText)['resources/css/app.css'].file + '">');
+</script>
+</head>
+<body class="min-h-screen bg-base-200 text-base-content">
+<div class="mx-auto max-w-6xl space-y-8 px-4 py-8">
+<form class="space-y-5 rounded-3xl border border-base-300 bg-base-100 p-6 sm:p-8" id="a"><details wire:ignore class="group rounded-2xl border border-base-300 bg-base-100"
+        x-data="{ q: JSON.parse('{\u00225\u0022:0,\u00226\u0022:0,\u00227\u0022:0,\u00221\u0022:0,\u00222\u0022:0,\u00223\u0022:0,\u00224\u0022:0}'), get total() { return Object.values(this.q).reduce((sum, n) => sum + (+n || 0), 0) } }"
+        >
+        <summary class="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 transition-colors duration-150 ease-out hover:bg-base-200 group-open:rounded-b-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:p-5 [&::-webkit-details-marker]:hidden">
+            <span class="hidden size-11 shrink-0 place-items-center rounded-xl border border-base-300 bg-base-200 sm:grid">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>
+            </span>
+            <span class="min-w-0 flex-1">
+                <span class="block font-display text-lg font-bold leading-tight">Bringing a vehicle or cargo?</span>
+                <span class="block text-sm text-base-content/70">Motorcycles, cars, trucks, boxes and sacks sail with you.</span>
+            </span>
+            <span x-show="total" style="display: none" class="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold tabular-nums text-primary-content"><span x-text="total"></span><span class="max-sm:sr-only"> added</span></span>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+        </summary>
+
+        <div class="grid gap-x-10 gap-y-6 border-t border-base-300 p-4 sm:p-5 lg:grid-cols-2">
+            
+                                            <fieldset class="min-w-0">
+                    <legend class="font-display font-bold">Vehicles</legend>
+                    <ul class="mt-1 divide-y divide-base-300">
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-1" class="min-w-0">
+                                        <span class="block font-medium">Motorcycle</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 350.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[1] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Motorcycle"
+                                            x-on:click="q[1] = Math.max(0, (+q[1] || 0) - 1)" x-bind:disabled="!(q[1] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-1" type="number" inputmode="numeric" name="cargo[1][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[1]"
+                                            x-bind:class="q[1] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Motorcycle"
+                                            x-on:click="q[1] = (+q[1] || 0) + 1" x-bind:disabled="q[1] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[1] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Motorcycle</span>
+                                    <input type="text" name="cargo[1][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[1] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-2" class="min-w-0">
+                                        <span class="block font-medium">Car / sedan</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 1,500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[2] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Car / sedan"
+                                            x-on:click="q[2] = Math.max(0, (+q[2] || 0) - 1)" x-bind:disabled="!(q[2] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-2" type="number" inputmode="numeric" name="cargo[2][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[2]"
+                                            x-bind:class="q[2] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Car / sedan"
+                                            x-on:click="q[2] = (+q[2] || 0) + 1" x-bind:disabled="q[2] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[2] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Car / sedan</span>
+                                    <input type="text" name="cargo[2][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[2] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-3" class="min-w-0">
+                                        <span class="block font-medium">SUV / van / pickup</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 2,000.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[3] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: SUV / van / pickup"
+                                            x-on:click="q[3] = Math.max(0, (+q[3] || 0) - 1)" x-bind:disabled="!(q[3] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-3" type="number" inputmode="numeric" name="cargo[3][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[3]"
+                                            x-bind:class="q[3] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: SUV / van / pickup"
+                                            x-on:click="q[3] = (+q[3] || 0) + 1" x-bind:disabled="q[3] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[3] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for SUV / van / pickup</span>
+                                    <input type="text" name="cargo[3][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[3] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-4" class="min-w-0">
+                                        <span class="block font-medium">Light truck</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 3,500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[4] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Light truck"
+                                            x-on:click="q[4] = Math.max(0, (+q[4] || 0) - 1)" x-bind:disabled="!(q[4] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-4" type="number" inputmode="numeric" name="cargo[4][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[4]"
+                                            x-bind:class="q[4] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Light truck"
+                                            x-on:click="q[4] = (+q[4] || 0) + 1" x-bind:disabled="q[4] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[4] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Light truck</span>
+                                    <input type="text" name="cargo[4][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[4] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                            </ul>
+                </fieldset>
+                                            <fieldset class="min-w-0">
+                    <legend class="font-display font-bold">Cargo</legend>
+                    <ul class="mt-1 divide-y divide-base-300">
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-5" class="min-w-0">
+                                        <span class="block font-medium">Box or parcel (up to 20 kg)</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 150.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[5] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Box or parcel (up to 20 kg)"
+                                            x-on:click="q[5] = Math.max(0, (+q[5] || 0) - 1)" x-bind:disabled="!(q[5] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-5" type="number" inputmode="numeric" name="cargo[5][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[5]"
+                                            x-bind:class="q[5] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Box or parcel (up to 20 kg)"
+                                            x-on:click="q[5] = (+q[5] || 0) + 1" x-bind:disabled="q[5] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[5] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Box or parcel (up to 20 kg)</span>
+                                    <input type="text" name="cargo[5][details]" maxlength="120" value=""
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-6" class="min-w-0">
+                                        <span class="block font-medium">Sack (up to 50 kg)</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 200.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[6] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Sack (up to 50 kg)"
+                                            x-on:click="q[6] = Math.max(0, (+q[6] || 0) - 1)" x-bind:disabled="!(q[6] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-6" type="number" inputmode="numeric" name="cargo[6][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[6]"
+                                            x-bind:class="q[6] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Sack (up to 50 kg)"
+                                            x-on:click="q[6] = (+q[6] || 0) + 1" x-bind:disabled="q[6] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[6] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Sack (up to 50 kg)</span>
+                                    <input type="text" name="cargo[6][details]" maxlength="120" value=""
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-7" class="min-w-0">
+                                        <span class="block font-medium">Appliance or large item</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[7] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Appliance or large item"
+                                            x-on:click="q[7] = Math.max(0, (+q[7] || 0) - 1)" x-bind:disabled="!(q[7] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-7" type="number" inputmode="numeric" name="cargo[7][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[7]"
+                                            x-bind:class="q[7] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Appliance or large item"
+                                            x-on:click="q[7] = (+q[7] || 0) + 1" x-bind:disabled="q[7] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[7] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Appliance or large item</span>
+                                    <input type="text" name="cargo[7][details]" maxlength="120" value=""
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                            </ul>
+                </fieldset>
+            
+            <p class="text-sm text-base-content/70 lg:col-span-2">
+                Up to 5 of each and 10 items per booking. Every vehicle needs its plate number.
+                On a round trip they travel, and are charged, both ways.
+            </p>
+        </div>
+    </details>
+</form>
+<form class="space-y-5 rounded-3xl border border-base-300 bg-base-100 p-6 sm:p-8" id="b"><details wire:ignore class="group rounded-2xl border border-base-300 bg-base-100"
+        x-data="{ q: JSON.parse('{\u00225\u0022:2,\u00226\u0022:0,\u00227\u0022:0,\u00221\u0022:0,\u00222\u0022:1,\u00223\u0022:0,\u00224\u0022:0}'), get total() { return Object.values(this.q).reduce((sum, n) => sum + (+n || 0), 0) } }"
+         open >
+        <summary class="flex cursor-pointer list-none items-center gap-3 rounded-2xl p-4 transition-colors duration-150 ease-out hover:bg-base-200 group-open:rounded-b-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary motion-reduce:transition-none sm:p-5 [&::-webkit-details-marker]:hidden">
+            <span class="hidden size-11 shrink-0 place-items-center rounded-xl border border-base-300 bg-base-200 sm:grid">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>
+            </span>
+            <span class="min-w-0 flex-1">
+                <span class="block font-display text-lg font-bold leading-tight">Bringing a vehicle or cargo?</span>
+                <span class="block text-sm text-base-content/70">Motorcycles, cars, trucks, boxes and sacks sail with you.</span>
+            </span>
+            <span x-show="total" style="display: none" class="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold tabular-nums text-primary-content"><span x-text="total"></span><span class="max-sm:sr-only"> added</span></span>
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+        </summary>
+
+        <div class="grid gap-x-10 gap-y-6 border-t border-base-300 p-4 sm:p-5 lg:grid-cols-2">
+            
+                                            <fieldset class="min-w-0">
+                    <legend class="font-display font-bold">Vehicles</legend>
+                    <ul class="mt-1 divide-y divide-base-300">
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-1" class="min-w-0">
+                                        <span class="block font-medium">Motorcycle</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 350.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[1] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Motorcycle"
+                                            x-on:click="q[1] = Math.max(0, (+q[1] || 0) - 1)" x-bind:disabled="!(q[1] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-1" type="number" inputmode="numeric" name="cargo[1][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[1]"
+                                            x-bind:class="q[1] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Motorcycle"
+                                            x-on:click="q[1] = (+q[1] || 0) + 1" x-bind:disabled="q[1] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[1] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Motorcycle</span>
+                                    <input type="text" name="cargo[1][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[1] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-2" class="min-w-0">
+                                        <span class="block font-medium">Car / sedan</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 1,500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[2] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Car / sedan"
+                                            x-on:click="q[2] = Math.max(0, (+q[2] || 0) - 1)" x-bind:disabled="!(q[2] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-2" type="number" inputmode="numeric" name="cargo[2][quantity]" min="0" max="5"
+                                            value="1" x-model.number="q[2]"
+                                            x-bind:class="q[2] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Car / sedan"
+                                            x-on:click="q[2] = (+q[2] || 0) + 1" x-bind:disabled="q[2] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[2] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Car / sedan</span>
+                                    <input type="text" name="cargo[2][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[2] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-error">
+                                                                            <span class="mt-1 block text-sm text-error">Enter the plate number for: Car / sedan.</span>
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-3" class="min-w-0">
+                                        <span class="block font-medium">SUV / van / pickup</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 2,000.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[3] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: SUV / van / pickup"
+                                            x-on:click="q[3] = Math.max(0, (+q[3] || 0) - 1)" x-bind:disabled="!(q[3] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-3" type="number" inputmode="numeric" name="cargo[3][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[3]"
+                                            x-bind:class="q[3] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: SUV / van / pickup"
+                                            x-on:click="q[3] = (+q[3] || 0) + 1" x-bind:disabled="q[3] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[3] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for SUV / van / pickup</span>
+                                    <input type="text" name="cargo[3][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[3] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-4" class="min-w-0">
+                                        <span class="block font-medium">Light truck</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 3,500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[4] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Light truck"
+                                            x-on:click="q[4] = Math.max(0, (+q[4] || 0) - 1)" x-bind:disabled="!(q[4] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-4" type="number" inputmode="numeric" name="cargo[4][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[4]"
+                                            x-bind:class="q[4] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Light truck"
+                                            x-on:click="q[4] = (+q[4] || 0) + 1" x-bind:disabled="q[4] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[4] > 0" class="mt-3 block">
+                                    <span class="sr-only">Plate number for Light truck</span>
+                                    <input type="text" name="cargo[4][details]" maxlength="120" value=""
+                                        placeholder="Plate number, e.g. ABC 1234"
+                                         x-bind:required="q[4] > 0"                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                            </ul>
+                </fieldset>
+                                            <fieldset class="min-w-0">
+                    <legend class="font-display font-bold">Cargo</legend>
+                    <ul class="mt-1 divide-y divide-base-300">
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-5" class="min-w-0">
+                                        <span class="block font-medium">Box or parcel (up to 20 kg)</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 150.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[5] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Box or parcel (up to 20 kg)"
+                                            x-on:click="q[5] = Math.max(0, (+q[5] || 0) - 1)" x-bind:disabled="!(q[5] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-5" type="number" inputmode="numeric" name="cargo[5][quantity]" min="0" max="5"
+                                            value="2" x-model.number="q[5]"
+                                            x-bind:class="q[5] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Box or parcel (up to 20 kg)"
+                                            x-on:click="q[5] = (+q[5] || 0) + 1" x-bind:disabled="q[5] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[5] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Box or parcel (up to 20 kg)</span>
+                                    <input type="text" name="cargo[5][details]" maxlength="120" value="Rice cooker and clothes"
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-6" class="min-w-0">
+                                        <span class="block font-medium">Sack (up to 50 kg)</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 200.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[6] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Sack (up to 50 kg)"
+                                            x-on:click="q[6] = Math.max(0, (+q[6] || 0) - 1)" x-bind:disabled="!(q[6] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-6" type="number" inputmode="numeric" name="cargo[6][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[6]"
+                                            x-bind:class="q[6] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Sack (up to 50 kg)"
+                                            x-on:click="q[6] = (+q[6] || 0) + 1" x-bind:disabled="q[6] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[6] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Sack (up to 50 kg)</span>
+                                    <input type="text" name="cargo[6][details]" maxlength="120" value=""
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                                    <li class="py-3">
+                                <div class="flex items-center justify-between gap-3">
+                                    <label for="cargo-7" class="min-w-0">
+                                        <span class="block font-medium">Appliance or large item</span>
+                                        <span class="block text-sm tabular-nums text-base-content/70">₱ 500.00 per trip</span>
+                                    </label>
+
+                                    
+                                    <div class="flex shrink-0 items-center rounded-xl border-2 border-base-content bg-base-100 shadow-[0_3px_0_0_oklch(var(--bc))] transition-colors duration-150 ease-out motion-reduce:transition-none"
+                                        x-bind:class="q[7] > 0 && '!border-primary !shadow-[0_3px_0_0_oklch(var(--p))]'">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One fewer: Appliance or large item"
+                                            x-on:click="q[7] = Math.max(0, (+q[7] || 0) - 1)" x-bind:disabled="!(q[7] > 0)"
+                                            class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
+                                        </button>
+                                        <input id="cargo-7" type="number" inputmode="numeric" name="cargo[7][quantity]" min="0" max="5"
+                                            value="0" x-model.number="q[7]"
+                                            x-bind:class="q[7] > 0 && 'text-primary'"
+                                            class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
+                                        <button type="button" x-show="true" style="display: none" aria-label="One more: Appliance or large item"
+                                            x-on:click="q[7] = (+q[7] || 0) + 1" x-bind:disabled="q[7] >= 5 || total >= 10"
+                                            class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
+                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <label x-show="q[7] > 0" class="mt-3 block">
+                                    <span class="sr-only">Description for Appliance or large item</span>
+                                    <input type="text" name="cargo[7][details]" maxlength="120" value=""
+                                        placeholder="What is it? (optional)"
+                                                                                class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none border-base-300">
+                                                                    </label>
+                            </li>
+                                            </ul>
+                </fieldset>
+            
+            <p class="text-sm text-base-content/70 lg:col-span-2">
+                Up to 5 of each and 10 items per booking. Every vehicle needs its plate number.
+                On a round trip they travel, and are charged, both ways.
+            </p>
+        </div>
+    </details>
+</form>
+<div class="max-w-3xl" id="c"><ul class="divide-y divide-base-300 rounded-box border border-base-300 bg-base-100">
+                    <li class="flex items-center gap-3 p-3 sm:p-4">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-base-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" />
+                                            </svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium">1 &times; Car / sedan</p>
+                                            <p class="break-words text-sm text-base-content/70">ABC 1234</p>
+                                    </div>
+                <p class="shrink-0 font-medium tabular-nums">₱ 1,500.00</p>
+                                    <form method="POST" action="http://127.0.0.1:8000/booking/cargo/remove" class="shrink-0">
+                        <input type="hidden" name="_token" value="" autocomplete="off">                        <input type="hidden" name="rate" value="2">
+                        <button type="submit" aria-label="Remove Car / sedan"
+                            class="grid size-10 place-items-center rounded-xl border border-base-300 transition duration-150 ease-out hover:border-error hover:text-error active:scale-95 motion-reduce:transform-none motion-reduce:transition-none">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                        </button>
+                    </form>
+                            </li>
+                    <li class="flex items-center gap-3 p-3 sm:p-4">
+                <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-base-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true">
+                                                    <path stroke-linecap="round" stroke-linejoin="round" d="m20.25 7.5-.625 10.632a2.25 2.25 0 0 1-2.247 2.118H6.622a2.25 2.25 0 0 1-2.247-2.118L3.75 7.5M10 11.25h4M3.375 7.5h17.25c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125H3.375c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z" />
+                                            </svg>
+                </span>
+                <div class="min-w-0 flex-1">
+                    <p class="font-medium">2 &times; Box or parcel (up to 20 kg)</p>
+                                    </div>
+                <p class="shrink-0 font-medium tabular-nums">₱ 300.00</p>
+                                    <form method="POST" action="http://127.0.0.1:8000/booking/cargo/remove" class="shrink-0">
+                        <input type="hidden" name="_token" value="" autocomplete="off">                        <input type="hidden" name="rate" value="5">
+                        <button type="submit" aria-label="Remove Box or parcel (up to 20 kg)"
+                            class="grid size-10 place-items-center rounded-xl border border-base-300 transition duration-150 ease-out hover:border-error hover:text-error active:scale-95 motion-reduce:transform-none motion-reduce:transition-none">
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18 18 6M6 6l12 12" /></svg>
+                        </button>
+                    </form>
+                            </li>
+            </ul>
+</div>
+</div>
+<script src="/livewire/livewire.js" data-csrf="x" data-update-uri="/livewire/update" data-navigate-once="true"></script>
+</body>
+</html>
