@@ -9,11 +9,11 @@
     <div class="p-5 sm:p-6">
         <div class="flex items-center justify-between gap-3">
             <span class="flex items-center gap-2">
-                <img src="{{ asset('logo/tripwise.png') }}" alt="" class="size-6">
+                <img src="{{ \App\Models\Setting::logoUrl() }}" alt="" class="size-8">
                 <span class="font-display font-extrabold tracking-tight">{{ config('app.name', 'TripWise') }}</span>
             </span>
             @if ($kind === 'booking')
-            <span class="rounded-md border-2 px-2 py-0.5 text-sm font-semibold" :class="pay === 'counter' ? 'border-warning text-warning' : 'border-success text-success'" x-text="pay === 'counter' ? 'Pending' : 'Paid'">Paid</span>
+            <span class="rounded-md border-2 px-2 py-0.5 text-sm font-semibold" :class="pay === 'counter' ? 'border-warning' :'border-success text-success'" x-text="pay === 'counter' ? 'Pending' : 'Paid'">Paid</span>
             @else
             <span class="rounded-md border-2 border-success px-2 py-0.5 text-sm font-semibold text-success">Paid</span>
             @endif
@@ -36,7 +36,7 @@
             @if ($kind === 'booking')
             <div class="min-w-0">
                 <dt class="text-sm text-base-content/60">Passenger</dt>
-                <dd class="truncate font-semibold capitalize" :class="name.trim() ? '' : 'text-base-content/40'" x-text="(name.trim() || 'Your name') + (pax > 1 ? ' + ' + (pax - 1) : '')">Your name</dd>
+                <dd class="truncate font-semibold capitalize" :class="name.trim() ? '' : 'text-base-content/60'" x-text="(name.trim() || 'Your name') + (pax > 1 ? ' + ' + (pax - 1) : '')">Your name</dd>
             </div>
             @if ($fares->isNotEmpty())
             <div>
@@ -53,7 +53,7 @@
             @endif
             <div>
                 <dt class="text-sm text-base-content/60" x-text="need === 1 ? 'Seat' : 'Seats'">Seat</dt>
-                <dd class="font-display text-xl font-extrabold tabular-nums" :class="picked.length ? '' : 'font-sans !text-base !font-semibold text-base-content/40'"
+                <dd class="font-display text-xl font-extrabold tabular-nums" :class="picked.length ? '' : 'font-sans !text-base !font-semibold text-base-content/60'"
                     x-text="picked.length ? [...picked].sort((a, b) => a - b).join(', ') : 'Not chosen yet'">Not chosen yet</dd>
             </div>
         </dl>
@@ -67,11 +67,11 @@
     <div class="p-5 sm:p-6">
         <p class="text-sm text-base-content/60">{{ $kind === 'rebooking' ? 'New reference number (example)' : 'Reference number (example)' }}</p>
         @if ($kind === 'rebooking')
-        <p class="font-mono text-sm text-base-content/50 line-through">{{ $sample }}</p>
+        <p class="font-mono text-sm text-base-content/60 line-through">{{ $sample }}</p>
         <p class="font-mono text-lg font-semibold">k2Tq-8ZbR4mXw1Lc</p>
         @else
         <p class="font-mono text-lg font-semibold">{{ $sample }}</p>
-        <p class="mt-2 text-sm text-base-content/70" x-show="pay === 'counter'">Bring the booking details to the port ticket office to pay.</p>
+        <p class="mt-2 text-sm text-base-content/70" x-show="pay === 'counter'">Bring this reference to the port ticket office and pay within {{ $counterHold }}.</p>
         @endif
     </div>
 </div>

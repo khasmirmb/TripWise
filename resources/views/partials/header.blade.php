@@ -6,9 +6,24 @@
 
         <meta name="csrf-token" content="{{ csrf_token() }}">
 
-        <title>{{ config('app.name', 'Laravel') }}</title>
+        @php
+            // Browser tab and history name of each public page; a view can also pass its own $title
+            $pageTitle = $title ?? [
+                'accommodation' => 'Our ferries', 'contact' => 'Contact', 'credits' => 'Photo credits',
+                'booking.search.show' => 'Book a trip', 'booking.schedule.show' => 'Choose a sailing', 'booking.passenger.show' => 'Passenger details',
+                'booking.payment.show' => 'Payment', 'gateway.show' => 'Pay online', 'booking.otc' => 'Booking confirmation',
+                'booking.success' => 'Booking confirmation', 'booking.online' => 'Booking confirmation',
+                'booking.manage.show' => 'My booking', 'booking.manage.find' => 'My booking', 'booking.seats' => 'Choose seats',
+                'booking.rebook' => 'Rebook', 'booking.rebook.payment' => 'Rebooking payment', 'login' => 'Staff sign in',
+            ][Route::currentRouteName()] ?? null;
+        @endphp
+        <title>{{ $pageTitle ? $pageTitle . ' · ' : '' }}{{ config('app.name', 'TripWise') }}</title>
 
-        <link rel="shortcut icon" href="{{ asset('logo/tripwise.png') }}">
+        @if ($description = \App\Models\Setting::get('meta_description'))
+        <meta name="description" content="{{ $description }}">
+        @endif
+
+        <link rel="icon" type="image/png" href="{{ \App\Models\Setting::logoUrl() }}">
 
         {{-- Set the theme before paint so the page never flashes the wrong one --}}
         <script>document.documentElement.dataset.theme = localStorage.getItem('color-theme') ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');</script>
@@ -23,16 +38,35 @@
         @vite(['resources/css/app.css','resources/js/app.js'])
     </head>
     <body class="min-h-screen flex flex-col bg-base-100 text-base-content">
-        {{-- The TripWise mark: a vinta, the striped-sail boat of Zamboanga. Drawn once here; the navbar, the phone menu
-             and the footer reuse it with <use href="#tripwise-mark"> --}}
-        <svg class="absolute size-0" width="0" height="0" aria-hidden="true">
-            <symbol id="tripwise-mark" viewBox="0 0 32 32">
-                <clipPath id="tripwise-sail"><path d="M8.5 3 27 6.5 25.2 21H8.5Z" /></clipPath>
-                <g clip-path="url(#tripwise-sail)">
-                    @foreach (['#d7263d', '#f2b705', '#1b9e5a', '#1769c2', '#e8590c'] as $i => $colour)
-                    <rect x="{{ 8.5 + $i * 3.7 }}" y="0" width="3.8" height="22" fill="{{ $colour }}" />
-                    @endforeach
-                </g>
-                <path d="M6 2h1.6v22H6zM2.5 24h27l-4.2 5.5H6.7Z" fill="currentColor" />
-            </symbol>
-        </svg>
+        @include('partials.logo-mark')
+
+        {{-- The announcement from Settings. Hidden for the rest of the visit once closed; a new text shows again --}}
+        @php
+            $notice = \App\Models\Setting::get('notice_on') ? trim(\App\Models\Setting::get('notice_text')) : '';
+            $noticeLink = \App\Models\Setting::get('notice_link');
+        @endphp
+        @if ($notice !== '')
+        <section data-notice="{{ md5($notice . $noticeLink) }}" aria-label="Announcement" class="bg-base-content text-base-100">
+            <div class="mx-auto flex max-w-screen-xl items-center gap-3 py-1 pl-4 pr-2">
+                <p class="min-w-0 flex-1 py-2 font-medium [overflow-wrap:anywhere]">
+                    {{ $notice }}
+                    @if (Str::startsWith($noticeLink, ['http://', 'https://']))
+                    <a href="{{ $noticeLink }}" class="whitespace-nowrap font-semibold underline decoration-2 underline-offset-4 hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-base-100">Read more</a>
+                    @endif
+                </p>
+                <button type="button" aria-label="Close the announcement" class="grid size-11 shrink-0 place-items-center rounded-xl transition duration-150 ease-out hover:bg-base-100/15 active:scale-90 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-base-100">
+                    <svg class="size-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" d="m6 6 12 12M18 6 6 18" /></svg>
+                </button>
+            </div>
+        </section>
+        <script>
+            (() => {
+                const bar = document.currentScript.previousElementSibling;
+                if (sessionStorage.getItem('notice-closed') === bar.dataset.notice) return bar.remove();
+                bar.querySelector('button').addEventListener('click', () => {
+                    sessionStorage.setItem('notice-closed', bar.dataset.notice);
+                    bar.remove();
+                });
+            })();
+        </script>
+        @endif

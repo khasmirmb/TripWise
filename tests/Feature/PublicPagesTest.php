@@ -3,11 +3,15 @@
 namespace Tests\Feature;
 
 use App\Models\Booking;
+use App\Models\CargoRate;
 use App\Models\ContactPerson;
+use App\Models\Fares;
 use App\Models\Fee;
+use App\Models\Ferries;
 use App\Models\Message;
 use App\Models\Payment;
 use App\Models\Schedules;
+use App\Models\Setting;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -59,6 +63,37 @@ class PublicPagesTest extends TestCase
         // the sent state replaces the form, and the navbar banner does not repeat it
         $this->get('/contact')->assertOk()->assertSee('Message sent.')->assertDontSee('name="message"', false)->assertDontSee('Message sent successfully!');
         $this->get('/contact')->assertSee('name="message"', false)->assertDontSee('Message sent.');
+    }
+
+    public function test_contact_form_stops_a_flood_and_keeps_what_was_typed(): void
+    {
+        $send = fn (string $text) => $this->from('/contact')->post('/contact/send', ['email' => 'ana@example.com', 'subject' => 'Hello', 'message' => $text]);
+
+        foreach (range(1, 5) as $n) {
+            $send("Message $n")->assertSessionHasNoErrors();
+        }
+
+        $send('One too many')->assertRedirect('/contact')->assertSessionHasErrors('message');
+        $this->assertSame(5, Message::count());
+        $this->get('/contact')->assertSee('Please try again in 10 minutes.')->assertSee('One too many');
+    }
+
+    public function test_guides_state_the_present_rules(): void
+    {
+        $this->get('/guideline/booking')->assertOk()->assertSee('held for 30 minutes')->assertSee('within 24 hours')
+            ->assertSee('From and To lists')->assertDontSee('Bringing a vehicle or cargo?');
+        $this->get('/guideline/rebooking')->assertOk()->assertSee('Once the trip has departed, or a passenger has boarded');
+
+        // cargo is only promised once there is a rate to choose
+        CargoRate::create(['name' => 'Motorcycle', 'category' => 'vehicle', 'price' => 500, 'is_active' => true]);
+        $this->get('/guideline/booking')->assertSee('Bringing a vehicle or cargo?');
+    }
+
+    public function test_each_public_page_has_its_own_title_and_a_way_past_the_navigation(): void
+    {
+        foreach (['/vessels' => 'Our ferries','/contact' => 'Contact', '/credits' => 'Photo credits', '/guideline/booking' => 'Booking guide', '/no/such/page' => 'Page not found'] as $url => $title) {
+            $this->get($url)->assertSee("<title>$title · ", false)->assertSee('href="#page-content"', false)->assertSee('id="page-content"', false);
+        }
     }
 
     public function test_manage_lookup_opens_a_booking_with_its_reference_and_contact_email(): void
@@ -145,6 +180,99 @@ class PublicPagesTest extends TestCase
             ->assertRedirect('/login')->assertSessionHasErrors('email');
         $this->assertGuest();
         $this->get('/login')->assertSee('These credentials do not match our records.')->assertSee('aria-invalid="true"', false);
+    }
+
+    public function test_home_sections_follow_settings(): void
+    {
+        $sections = ['sailings', 'fleet', 'steps', 'manage'];
+        Schedules::factory()->create(['departure_date' => Carbon::now('Asia/Manila')->addDay()->toDateString()]);
+
+        $page = $this->get('/')->assertOk()->assertSeeInOrder(array_map(fn ($name) => e(Setting::field($name . '_title')['default']), $sections), false);
+        $page->assertSee('id="find-booking"', false)->assertDontSee('aria-label="Announcement"', false);
+
+        Setting::put(['sailings_title' => 'Boats <b>today</b>']);
+        $this->get('/')->assertSee('Boats <b>today</b>')->assertDontSee('Boats <b>today</b>', false);
+
+        // one section off leaves the others; all off still renders the page
+        Setting::put(['show_manage' => false]);
+        $this->get('/')->assertOk()->assertDontSee('id="find-booking"', false)->assertSee(Setting::get('steps_title'));
+        Setting::put(array_fill_keys(array_map(fn ($name) => "show_$name", $sections), false));
+        $this->get('/')->assertOk()->assertDontSee(Setting::get('steps_title'))->assertSee('</main>', false);
+    }
+
+    public function test_a_big_fleet_shows_one_vessel_at_a_time_and_the_same_number_of_queries(): void
+    {
+        $queries = function (string $address) {
+            \DB::flushQueryLog();
+            \DB::enableQueryLog();
+            $this->get($address)->assertOk();
+
+            return count(\DB::getQueryLog());
+        };
+        $sail = fn () => Schedules::factory()->create(['departure_date' => Carbon::now('Asia/Manila')->addDay()->toDateString(),
+            'ferry_id' => Ferries::factory()->create(['name' => 'Ferry ' . (Ferries::count() + 1)])->id])->ferry_id;
+
+        $first = $sail();
+        Fares::create(['ferry_id' => $first, 'type' => 'Aircon', 'price' => 1300, 'seats' => 32]);
+        $this->get('/'); // what is looked up once per process is out of the way
+        [$home, $vessels] = [$queries('/'), $queries('/vessels')];
+        $this->get('/vessels')->assertSee('Walk the decks')->assertDontSee('type="search"', false);
+
+        for ($i = 0; $i < 24; $i++) {
+            $last = $sail();
+            Fares::create(['ferry_id' => $last, 'type' => 'Economy', 'price' => 700, 'seats' => 40]);
+        }
+
+        $this->assertSame($vessels, $queries('/vessels'));
+        $this->assertSame($home, $queries('/'));
+
+        $page = $this->get('/vessels')->assertSee('Search 25 ferries')->assertSee('Ferry 25');
+        $this->assertSame(1, substr_count($page->getContent(), '<article'));
+        $this->get("/vessels?ship=$last")->assertSee('40 seats')->assertDontSee('32 seats');
+        $this->get('/vessels?ship=999999')->assertOk()->assertSee('32 seats');
+
+        $home = $this->get('/')->assertSee('All 25 ferries');
+        $this->assertSame(5, substr_count($home->getContent(), 'id="fleet-tab-'));
+    }
+
+    public function test_contact_details_and_texts_come_from_settings_and_empty_ones_stay_hidden(): void
+    {
+        $this->get('/contact')->assertOk()->assertSee(Setting::field('tagline')['default'])
+            ->assertSee('<meta name="description" content="' . e(Setting::field('meta_description')['default']) . '">', false)
+            ->assertDontSee('Other ways to reach us')->assertDontSee('mailto:', false)->assertDontSee('tel:', false);
+
+        Setting::put(['contact_phone' => '+63 (62) 555-0100', 'office_hours' => 'Daily, 5 AM to 5 PM', 'tagline' => 'Boats <i>and</i> more']);
+
+        $this->get('/contact')->assertSee('Other ways to reach us')->assertSee('href="tel:+63625550100"', false)->assertSee('Daily, 5 AM to 5 PM')
+            ->assertSee('Boats <i>and</i> more')->assertDontSee('<i>and</i>', false)->assertDontSee('mailto:', false);
+        // the footer shows them on the other pages
+        $this->get('/credits')->assertSee('href="tel:+63625550100"', false)->assertDontSee('Other ways to reach us');
+    }
+
+    public function test_announcement_is_on_every_public_page_and_escaped(): void
+    {
+        // switched on without a text: nothing to announce
+        Setting::put(['notice_on' => true]);
+        $this->get('/')->assertDontSee('aria-label="Announcement"', false);
+
+        Setting::put(['notice_text' => 'No trips <script>alert(1)</script> today', 'notice_link' => 'https://example.com/?a=1&b="2"']);
+
+        foreach (['/', '/vessels', '/contact', '/credits', '/guideline/booking', '/booking/search', '/booking/manage', '/login', '/no/such/page'] as $address) {
+            $this->get($address)->assertSee('aria-label="Announcement"', false)->assertSee('No trips <script>alert(1)</script> today')
+                ->assertDontSee('<script>alert(1)</script>', false)->assertSee('href="https://example.com/?a=1&amp;b=&quot;2&quot;"', false);
+        }
+
+        Setting::put(['notice_link' => 'javascript:alert(1)']);
+        $this->get('/')->assertSee('aria-label="Announcement"', false)->assertDontSee('javascript:alert', false);
+    }
+
+    public function test_guides_and_home_follow_the_booking_settings(): void
+    {
+        Setting::put(['pay_counter' => false, 'pay_card' => false, 'hold_online_minutes' => 45]);
+
+        $this->get('/guideline/booking')->assertOk()->assertSee('45 minutes')->assertDontSee('value="counter"', false)
+            ->assertDontSee('value="card"', false)->assertDontSee('Or pay at the port');
+        $this->get('/')->assertOk()->assertSee('GCash, Maya or GrabPay')->assertDontSee('Pay at the port');
     }
 
     public function test_unknown_address_gets_the_404_page_with_the_ways_forward(): void

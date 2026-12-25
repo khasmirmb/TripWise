@@ -6,7 +6,7 @@
         <p class="text-sm tabular-nums text-base-content/70" aria-live="polite"><span x-text="picked.length">0</span> of <span x-text="need">1</span> chosen</p>
     </div>
     <p class="mt-2 rounded-xl border border-warning px-3 py-2 text-sm" x-show="kind === 'booking' && pay === 'counter'">
-        Paying over the counter? The seat plan opens in Manage booking once the port ticket office has taken your payment.
+        Paying over the counter? The seat plan opens in My booking once the port ticket office has taken your payment.
     </p>
 
     {{-- The bow is at the top --}}

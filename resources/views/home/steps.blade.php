@@ -6,26 +6,33 @@
     $demoAt = $next ? \App\Livewire\NextSailings::at($next->departure_date, $next->departure_time) : null;
     $demoFares = ($next?->ferries->fares ?? collect())->sortBy('price')->values();
 
+    // Only the ways to pay that are switched on under Settings
+    $online = collect(['gcash' => 'GCash', 'paymaya' => 'Maya', 'grab_pay' => 'GrabPay', 'card' => 'card'])->only(\App\Services\PaymentGateway::methods())->join(', ', ' or ');
+    $ways = array_filter([
+        'online' => $online ? ['Pay online', $online] : null,
+        'counter' => \App\Services\PaymentGateway::counterOn() ? ['Pay at the port', 'At the counter, within ' . \App\Models\Booking::inWords(\App\Models\Booking::counterHoldMinutes())] : null,
+    ]);
     $steps = [
         ['Search your trip', 'Choose one way or round trip, your ports, travel dates and how many passengers.'],
         ['Choose a sailing', 'Compare the departures on your date and pick a class.'],
-        ['Add passengers and pay', 'Enter contact and passenger details, then pay online or over the counter.'],
+        ['Add passengers and pay', 'Enter contact and passenger details, then pay ' . implode(' or ', array_intersect_key(['online' => 'online', 'counter' => 'over the counter'], $ways)) . '.'],
         ['Pick seats and get your e-ticket', 'Once paid, choose your seats on the deck plan and download the ticket to show at boarding.'],
     ];
+    $most = \App\Models\Setting::get('max_passengers');
     $option = 'min-w-0 flex-1 rounded-xl border-2 px-3 py-3 text-left sm:px-4 transition duration-150 ease-out active:scale-[.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 @endphp
 
     {{-- How booking works: a real sequence, so it is numbered. Each step has a small working model of its screen --}}
     <section x-data="{
-            step: 0, pax: 1, fare: 0, pay: 'online', seat: null,
+            step: 0, pax: 1, fare: 0, pay: @js(array_key_first($ways) ?? ''), seat: null,
             fares: @js($demoFares->map(fn ($f) => ['type' => $f->type, 'price' => (float) $f->price])),
             peso: (n) => '₱ ' + n.toLocaleString('en-PH', { minimumFractionDigits: 2 }),
             get total() { return this.fares.length ? this.peso(this.fares[this.fare].price * this.pax) : '' },
         }">
         {{-- Phones get heading, stage, then the list, so the stage is on screen while you step through it --}}
-        <div class="mx-auto grid max-w-screen-xl gap-x-16 gap-y-8 px-4 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-[auto_1fr] lg:py-24">
+        <div class="mx-auto grid max-w-screen-xl grid-cols-[minmax(0,1fr)] gap-x-16 gap-y-8 px-4 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:grid-rows-[auto_1fr] lg:py-24">
             <div class="lg:col-start-1 lg:row-start-1">
-                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl">How booking works</h2>
+                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl [overflow-wrap:anywhere]">{{ \App\Models\Setting::get('steps_title') }}</h2>
                 <p class="mt-4 text-lg text-base-content/70">Four steps. Try each one here before you start.</p>
             </div>
 
@@ -54,13 +61,13 @@
                                     <p class="pb-1 text-sm text-base-content/60">{{ $demoAt->format('D') }}</p>
                                 </div>
                                 @endif
-                                <div class="flex flex-1 items-center justify-between gap-3 rounded-xl border border-base-300 px-4 py-3">
+                                <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-xl border border-base-300 px-3 py-3 sm:px-4">
                                     <p class="text-sm text-base-content/60">Passengers</p>
                                     <div class="flex items-center gap-1">
                                         <button type="button" @click="pax = Math.max(1, pax - 1)" :disabled="pax === 1" aria-label="One passenger fewer"
                                             class="flex size-10 items-center justify-center rounded-full border border-base-300 text-xl font-semibold transition duration-150 ease-out hover:border-base-content active:scale-90 disabled:opacity-30">&minus;</button>
                                         <span class="w-9 text-center font-display text-2xl font-bold tabular-nums" x-text="pax" aria-live="polite">1</span>
-                                        <button type="button" @click="pax = Math.min(20, pax + 1)" :disabled="pax === 20" aria-label="One passenger more"
+                                        <button type="button" @click="pax = Math.min({{ $most }}, pax + 1)" :disabled="pax === {{ $most }}" aria-label="One passenger more"
                                             class="flex size-10 items-center justify-center rounded-full border border-base-300 text-xl font-semibold transition duration-150 ease-out hover:border-base-content active:scale-90 disabled:opacity-30">+</button>
                                     </div>
                                 </div>
@@ -108,7 +115,7 @@
                             </template>
                             <p class="mb-3 text-sm text-base-content/60" x-show="pax > 3" x-text="'and ' + (pax - 3) + ' more'"></p>
                             <div class="flex gap-3" role="radiogroup" aria-label="How to pay">
-                                @foreach (['online' => ['Pay online', 'GCash, Maya, GrabPay or card'], 'counter' => ['Pay at the counter', 'At the ticket counter']] as $key => [$name, $hint])
+                                @foreach ($ways as $key => [$name, $hint])
                                 <button type="button" role="radio" :aria-checked="pay === '{{ $key }}'" @click="pay = '{{ $key }}'" class="{{ $option }}"
                                     :class="pay === '{{ $key }}' ? 'border-primary bg-primary/10' : 'border-base-300 hover:border-base-content/40'">
                                     <span class="block font-semibold">{{ $name }}</span>
@@ -165,7 +172,7 @@
                         Next step
                         <svg class="size-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" /></svg>
                     </button>
-                    <a href="{{ route('booking.search.show') }}" x-show="step === 3" x-cloak class="btn btn-accent h-12 min-h-0">Search trips</a>
+                    <a href="{{ route('booking.search.show') }}" x-show="step === 3" x-cloak class="flex h-12 items-center rounded-xl bg-primary px-5 font-semibold text-primary-content shadow-[3px_3px_0_0_oklch(var(--bc))] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_0_oklch(var(--bc))] active:translate-x-[3px] active:translate-y-[3px] active:shadow-none motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Search trips</a>
                 </div>
             </div>
 
@@ -176,7 +183,7 @@
                         <button type="button" @click="step = {{ $i }}" :aria-current="step === {{ $i }} ? 'step' : false"
                             class="group flex w-full items-start gap-4 py-5 text-left transition duration-150 ease-out active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
                             <span class="flex size-10 shrink-0 items-center justify-center rounded-full border-2 font-display text-lg font-bold transition-colors duration-150"
-                                :class="step === {{ $i }} ? 'border-base-content bg-base-content text-base-100' : (step > {{ $i }} ? 'border-primary text-primary' : 'border-base-300 text-base-content/50 group-hover:border-base-content/50')" aria-hidden="true">{{ $i + 1 }}</span>
+                                :class="step === {{ $i }} ? 'border-base-content bg-base-content text-base-100' : (step > {{ $i }} ? 'border-primary text-primary' : 'border-base-300 text-base-content/60 group-hover:border-base-content/50')" aria-hidden="true">{{ $i + 1 }}</span>
                             <span class="min-w-0 pt-1.5">
                                 <span class="block font-display text-xl font-bold leading-tight" :class="step === {{ $i }} ? '' : 'text-base-content/60 group-hover:text-base-content'">{{ $title }}</span>
                                 <span class="mt-1.5 block text-base-content/70" x-show="step === {{ $i }}" x-collapse @if ($i) x-cloak @endif>{{ $text }}</span>

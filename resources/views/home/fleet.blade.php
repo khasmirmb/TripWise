@@ -3,8 +3,8 @@
     <section class="border-y border-base-300 bg-base-200" x-data="{ ship: {{ $ferries->first()->id }}, inside: false }">
         <div class="mx-auto max-w-screen-xl px-4 py-16 lg:py-24">
             <div class="flex flex-wrap items-end justify-between gap-4">
-                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl">The vessels you will board</h2>
-                <a href="{{ route('accommodation') }}" class="font-semibold underline decoration-base-300 decoration-2 underline-offset-8 hover:decoration-base-content">All vessels</a>
+                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl [overflow-wrap:anywhere]">{{ \App\Models\Setting::get('fleet_title') }}</h2>
+                <a href="{{ route('accommodation') }}" class="font-semibold underline decoration-base-300 decoration-2 underline-offset-8 hover:decoration-base-content">{{ $fleetSize > $ferries->count() ? "All $fleetSize ferries" : 'All ferries' }}</a>
             </div>
 
             <div class="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] lg:gap-14">
@@ -27,7 +27,7 @@
                             :aria-selected="ship === {{ $ferry->id }}" :tabindex="ship === {{ $ferry->id }} ? 0 : -1"
                             @click="ship = {{ $ferry->id }}" @focus="ship = {{ $ferry->id }}" @mouseenter="ship = {{ $ferry->id }}"
                             class="group flex items-center gap-4 py-1 text-left font-display text-4xl font-extrabold leading-tight tracking-tight transition duration-150 ease-out active:scale-[.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary sm:text-5xl"
-                            :class="ship === {{ $ferry->id }} ? 'text-base-content' : 'text-base-content/30 hover:text-base-content/60'">
+                            :class="ship === {{ $ferry->id }} ? 'text-base-content' : 'text-base-content/50 hover:text-base-content/70'">
                             <span class="h-9 w-1.5 origin-bottom rounded-full bg-primary transition-transform duration-200 ease-out" :class="ship === {{ $ferry->id }} ? 'scale-y-100' : 'scale-y-0'" aria-hidden="true"></span>
                             {{ $ferry->name }}
                         </button>
@@ -77,7 +77,7 @@
                                 <svg class="size-5 transition-transform duration-200" :class="inside && 'rotate-180'" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
                             </button>
                             @endif
-                            <a href="{{ route('accommodation') }}#{{ Str::slug($ferry->name) }}" class="font-semibold underline decoration-base-300 decoration-2 underline-offset-8 hover:decoration-base-content">More about {{ $ferry->name }}</a>
+                            <a href="{{ route('accommodation', ['ship' => $ferry->id]) }}" class="font-semibold underline decoration-base-300 decoration-2 underline-offset-8 hover:decoration-base-content">More about {{ $ferry->name }}</a>
                         </div>
                     </div>
                     @endforeach

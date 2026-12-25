@@ -4,11 +4,11 @@
     <label class="mt-3 block">
         <span class="text-sm text-base-content/60">Contact person</span>
         <input type="text" x-model="name" placeholder="Type any name to try it" maxlength="40" autocomplete="off"
-            class="mt-1 h-12 w-full rounded-xl border-2 border-base-300 bg-base-100 px-4 font-semibold capitalize transition-colors duration-150 placeholder:font-normal placeholder:normal-case placeholder:text-base-content/35 hover:border-base-content/50 focus:border-primary focus:outline-none">
+            class="mt-1 h-12 w-full rounded-xl border-2 border-base-300 bg-base-100 px-4 font-semibold capitalize transition-colors duration-150 placeholder:font-normal placeholder:normal-case placeholder:text-base-content/60 hover:border-base-content/50 focus:border-primary focus:outline-none">
     </label>
     <div class="mt-3 rounded-xl border border-dashed border-base-300 px-4 py-3">
         <p class="text-sm text-base-content/60">Email address</p>
-        <p class="font-semibold text-base-content/40">name@email.com</p>
+        <p class="font-semibold text-base-content/60">name@email.com</p>
         <p class="mt-1 text-sm text-base-content/70">Your booking reference is sent here.</p>
     </div>
 

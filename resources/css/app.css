@@ -1,3 +1,7 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* On a PC in dark mode daisyUI leaves the browser's own parts (option lists, scrollbars) dark in the light theme too */
+[data-theme="light"] { color-scheme: light; }
+option, optgroup { background-color: oklch(var(--b1)); color: oklch(var(--bc)); }

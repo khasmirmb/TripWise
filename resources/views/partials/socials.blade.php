@@ -1,7 +1,7 @@
 {{-- Social links set by the admin (the $socials view composer). Shared by the top bar and the footer --}}
 @foreach($socials as $name => $url)
 @continue(blank($url))
-<a href="{{ $url }}" class="btn btn-ghost btn-square btn-sm" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($name) }}">
+<a href="{{ $url }}" class="grid size-11 place-items-center rounded-xl text-base-content/70 transition duration-150 ease-out hover:-translate-y-0.5 hover:bg-base-content/5 hover:text-base-content active:translate-y-0 active:scale-95 motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" target="_blank" rel="noopener noreferrer" aria-label="{{ ucfirst($name) }}">
     @if($name === 'facebook')
     <svg xmlns="http://www.w3.org/2000/svg" class="size-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <path d="M9 8h-3v4h3v12h5v-12h3.642l.358-4h-4v-1.667c0-.955.192-1.333 1.115-1.333h2.885v-5h-3.808c-3.596 0-5.192 1.583-5.192 4.615v3.385z" />

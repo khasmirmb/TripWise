@@ -4,10 +4,10 @@
 
 <main class="flex-1">
     @include('home.hero')
-    @include('home.sailings')
-    @include('home.fleet')
-    @include('home.steps')
-    @include('home.manage')
+    {{-- The other sections are switched on and off under Settings --}}
+    @foreach (['sailings', 'fleet', 'steps', 'manage'] as $section)
+        @includeWhen(\App\Models\Setting::get('show_' . $section), 'home.' . $section)
+    @endforeach
 </main>
 
 @include('partials.footer')

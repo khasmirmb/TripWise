@@ -4,17 +4,22 @@
      fares, service charges and rebooking fee, and they share one state: what you pick in one step shows up in the next. --}}
 @php
     $place = fn ($port) => trim(Str::replaceLast('Port', '', (string) $port));
-    $next = \App\Models\Schedules::with('ferries.fares')->upcoming()->first();
+    $next = \App\Models\Schedules::with('ferries.fares')->openOnline()->first();
     $at = $next ? \App\Livewire\NextSailings::at($next->departure_date, $next->departure_time) : null;
-    $from = $next ? $place($next->departure_port) : 'Zamboanga';
-    $to = $next ? $place($next->arrival_port) : 'Isabela';
+    // No sailing to show: any two of our ports
+    $ports = $next ? [] : \App\Models\Ports::orderBy('id')->limit(2)->pluck('name');
+    $from = $place($next?->departure_port ?? $ports[0] ?? 'Your port');
+    $to = $place($next?->arrival_port ?? $ports[1] ?? 'Your island');
     $fares = ($next?->ferries->fares ?? collect())->sortBy('price')->values();
     $rates = config('services.payment.fees', []);
     $methods = ['counter' => 'Over the counter', 'gcash' => 'GCash', 'paymaya' => 'Maya', 'grab_pay' => 'GrabPay', 'card' => 'Credit or debit card'];
+    // Only the ways to pay that are switched on under Settings; a rebooking fee is paid online
+    $online = \App\Services\PaymentGateway::methods();
+    $methods = \Illuminate\Support\Arr::only($methods, $kind === 'booking' && \App\Services\PaymentGateway::counterOn() ? ['counter', ...$online] : $online);
     $rebookFee = (float) \App\Models\Fee::firstOrNew()->rebooking_fee;
     // What a booking on the next sailing could be moved to: same route and vessel, like BookingController::rebookOptions()
     $others = $kind === 'rebooking' && $next
-        ? \App\Models\Schedules::upcoming()->where('departure_port', $next->departure_port)->where('arrival_port', $next->arrival_port)
+        ? \App\Models\Schedules::openOnline()->where('departure_port', $next->departure_port)->where('arrival_port', $next->arrival_port)
             ->where('ferry_id', $next->ferry_id)->whereKeyNot($next->getKey())->take(3)->get()
             ->map(fn ($s) => \App\Livewire\NextSailings::at($s->departure_date, $s->departure_time))
         : collect();
@@ -22,6 +27,9 @@
     $sample = 'sFHO-fDQx5n6BTnD';
     $stripes = ['#d7263d', '#f2b705', '#1b9e5a', '#1769c2', '#e8590c'];
     $count = count($steps);
+    $counterHold = \App\Models\Booking::inWords(\App\Models\Booking::counterHoldMinutes());
+    $onlineHold = \App\Models\Booking::inWords(\App\Models\Booking::holdMinutes());
+    $most = \App\Models\Setting::get('max_passengers');
 
     // Pieces the mocks are built from
     $panel = 'rounded-2xl border border-base-300 bg-base-100 p-5 sm:p-6';
@@ -35,17 +43,11 @@
 @include('components.navigation')
 
 @livewireStyles
-<style>
-    @media (prefers-reduced-motion: no-preference) {
-        .vinta { animation: vinta 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
-        @keyframes vinta { 50% { transform: translateY(-2px) rotate(-4deg) } }
-    }
-</style>
 
 <main class="flex-1 bg-base-200"
     x-data="{
         step: 0, last: {{ $count - 1 }}, kind: @js($kind),
-        round: false, swapped: false, pax: 1, fare: 0, name: '', pay: @js($kind === 'booking' ? 'counter' : 'gcash'), seats: [], sail: 0, paid: true, typed: '',
+        round: false, swapped: false, pax: 1, fare: 0, name: '', pay: @js(array_key_first($methods) ?? ''), seats: [], sail: 0, state: 'paid', typed: '',
         fares: @js($fares->map(fn ($f) => ['type' => $f->type, 'price' => (float) $f->price])),
         rates: @js($rates), fee: {{ $rebookFee }}, methods: @js($methods), sample: @js($sample),
         ports: @js([$from, $to]), sails: @js($others->map->format($when)),
@@ -98,7 +100,7 @@
             <div class="absolute top-[calc(3.5rem-1px)] border-t-2 border-dashed border-base-content/25" style="left:calc(50% / {{ $count }});right:calc(50% / {{ $count }})" aria-hidden="true">
                 <div class="absolute -top-0.5 left-0 h-0.5 bg-primary transition-[width] duration-500 ease-out motion-reduce:transition-none" :style="`width:${step / last * 100}%`"></div>
                 <div class="absolute bottom-2 -translate-x-1/2 transition-[left] duration-500 ease-out motion-reduce:transition-none" :style="`left:${step / last * 100}%`" style="left:0">
-                    @include('guidelines.vinta', ['class' => 'vinta h-14 w-16 text-base-content'])
+                    @include('guidelines.vinta', ['class' => 'h-14 w-16 text-base-content'])
                 </div>
             </div>
 
@@ -107,10 +109,10 @@
                 <li class="flex justify-center" role="presentation">
                     <button type="button" id="stop-{{ $i }}" role="tab" aria-controls="step-panel" @click="go({{ $i }})"
                         :aria-selected="step === {{ $i }}" :tabindex="step === {{ $i }} ? 0 : -1"
-                        class="group flex flex-col items-center gap-3 rounded-lg px-1 pb-1 transition duration-150 ease-out active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
+                        class="group relative flex flex-col items-center gap-3 rounded-lg px-1 pb-1 before:absolute before:-inset-3.5 before:content-[''] sm:before:hiddentransition duration-150 ease-out active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary">
                         <span class="size-4 rounded-full border-2 transition duration-150 ease-out group-hover:scale-125"
                             :class="step === {{ $i }} ? 'scale-125 border-base-content bg-base-content' : (step > {{ $i }} ? 'border-primary bg-primary' : 'border-base-content/40 bg-base-200')"></span>
-                        <span class="font-display font-bold leading-tight max-sm:sr-only" :class="step === {{ $i }} ? 'text-base-content' : 'text-base-content/50 group-hover:text-base-content'">
+                        <span class="font-display font-bold leading-tight max-sm:sr-only" :class="step === {{ $i }} ? 'text-base-content' : 'text-base-content/60 group-hover:text-base-content'">
                             <span class="text-sm font-semibold tabular-nums">{{ $i + 1 }}</span>
                             <span class="block text-base lg:text-lg">{{ $stop }}</span>
                         </span>
@@ -122,7 +124,7 @@
 
         {{-- The stage --}}
         <div id="step-panel" role="tabpanel" :aria-labelledby="'stop-' + step" tabindex="-1"
-            class="mt-8 grid gap-8 rounded-3xl border border-base-300 bg-base-100 p-5 [box-shadow:8px_8px_0_0_oklch(var(--b3))] sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12 lg:p-12">
+            class="mt-8 grid grid-cols-[minmax(0,1fr)] gap-8 rounded-3xl border border-base-300 bg-base-100 p-5 [box-shadow:8px_8px_0_0_oklch(var(--b3))] sm:p-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-12 lg:p-12">
 
             {{-- On a phone the model sits between the text and the buttons, so the column dissolves into the grid there --}}
             <div class="flex flex-col max-lg:contents">
