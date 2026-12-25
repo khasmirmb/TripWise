@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Providers\RouteServiceProvider;
 use Illuminate\Foundation\Auth\AuthenticatesUsers;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class LoginController extends Controller
 {
@@ -37,16 +38,21 @@ class LoginController extends Controller
     public function __construct()
     {
         $this->middleware('guest')->except('logout');
+
+        // The trait allows 5 failures a minute per email; this also stops one visitor from trying many emails
+        $this->middleware('throttle:20,1,login')->only('login');
+    }
+
+    // Accounts are stored in lower case
+    protected function credentials(Request $request)
+    {
+        return ['email' => Str::lower($request->input('email')), 'password' => $request->input('password')];
     }
 
     // Hook into the trait's login() instead of replacing it: the trait is what
     // throttles failed attempts and regenerates the session id after login.
     protected function authenticated(Request $request, $user)
     {
-        if ($user->type == 'admin') {
-            return redirect()->route('admin.home')->with('message', 'Welcome Back!');
-        }
-
-        return redirect()->route('staff.home')->with('message', 'Welcome Back!');
+        return redirect()->route('admin.home')->with('message', 'Welcome back!');
     }
 }

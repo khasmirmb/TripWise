@@ -1,21 +1,21 @@
 {{-- Status pill: @include('admin.components.status', ['status' => $booking->status])
-     Tinted ground, ink text and a coloured dot, so it reads in both themes and without colour. --}}
+     A hairline pill with a coloured dot, so it reads in both themes and without colour. --}}
 @php
     $tone = match (true) {
-        in_array($status, ['Paid', 'Completed']) => 'success',
-        in_array($status, ['Pending', 'In Progress', 'Boarding soon']) => 'warning',
-        in_array($status, ['Canceled', 'Cancelled', 'Refunded']) => 'error',
+        in_array($status, ['Paid', 'Completed', 'Boarded', 'Open']) => 'success',
+        in_array($status, ['Pending', 'Unpaid', 'In Progress', 'Boarding', 'Boarding closed', 'Refund due']) => 'warning',
+        in_array($status, ['Canceled', 'Cancelled', 'Failed', 'Expired']) => 'error',
         default => 'neutral',
     };
 @endphp
 <span @class([
-    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-0.5 text-xs font-semibold text-base-content',
-    'border-success/30 bg-success/10' => $tone === 'success',
-    'border-warning/40 bg-warning/15' => $tone === 'warning',
-    'border-error/30 bg-error/10' => $tone === 'error',
-    'border-base-300 bg-base-200' => $tone === 'neutral',
+    'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-base-100 px-2.5 py-0.5 text-xs font-semibold text-base-content',
+    'border-success/50' => $tone === 'success',
+    'border-warning/60' => $tone === 'warning',
+    'border-error/50' => $tone === 'error',
+    'border-base-content/20' => $tone === 'neutral',
 ])><span @class([
-    'size-1.5 rounded-full',
+    'size-2 rounded-full',
     'bg-success' => $tone === 'success',
     'bg-warning' => $tone === 'warning',
     'bg-error' => $tone === 'error',

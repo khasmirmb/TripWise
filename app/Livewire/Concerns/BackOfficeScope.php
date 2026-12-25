@@ -2,23 +2,17 @@
 
 namespace App\Livewire\Concerns;
 
-use Livewire\Attributes\Locked;
+use Illuminate\Support\Facades\Gate;
 
-/**
- * For components shared by the admin and staff back office: `scope` says which side embeds
- * the component, and only a signed-in user of that same role may mount it or call it.
- */
+/** For every back-office component: only a signed-in user whose role has `ability()` may mount or call it. */
 trait BackOfficeScope
 {
-    #[Locked]
-    public string $scope = '';
+    /** A key of User::ABILITIES, or 'office' for anyone who works here. */
+    abstract protected function ability(): string;
 
     // Livewire runs this after mount() and after every hydrate, so the first render and every action/poll is authorised
     public function bootedBackOfficeScope(): void
     {
-        abort_unless(
-            in_array($this->scope, ['admin', 'staff'], true) && auth()->user()?->type === $this->scope,
-            403
-        );
+        abort_unless(Gate::allows($this->ability()), 403);
     }
 }
