@@ -1,118 +1,65 @@
+{{-- The ferry form, for a new ferry and (through edit-ferry, which passes $ferry) for a saved one. Expects $classes, $drawing and $touched. --}}
+@php
+    $ferry ??= null;
+    // A class longer than the drawing can show keeps its seats as long as nobody draws
+    $shown = preg_match_all('/[a-z]/', implode('', array_merge(...array_column($drawing['decks'], 'rows'))));
+    $saved = array_sum(array_column($classes, 'seats'));
+@endphp
 @include('admin.partials.header')
 
-<div class="flex flex-wrap items-center justify-between gap-3">
-    <div>
-        <div class="breadcrumbs text-sm text-base-content/70">
-            <ul>
-                <li><a href="{{ route('admin.ferry') }}">Ferries</a></li>
-                <li>Add</li>
-            </ul>
-        </div>
-        <h1 class="font-display text-2xl font-bold">Add ferry</h1>
-    </div>
-</div>
+<x-bo.page :title="$ferry ? 'Edit ' . $ferry->name : 'Add a ferry'" :lede="$ferry ? 'Change the vessel, draw on its decks and set its fares. Nothing changes until you save.' : 'Describe the vessel, then draw its decks seat by seat. Passengers see the same ship on the Vessels page.'">
+    <x-slot:actions>
+        <a href="{{ route('admin.ferry') }}" class="btn btn-outline">Back to ferries</a>
+    </x-slot:actions>
+</x-bo.page>
 
 @include('livewire.fleet.flash')
+@if ($errors->any())
+    <p class="text-sm font-medium">Please choose any new photos again: browsers do not keep selected files after an error.</p>
+@endif
 
-<form action="{{ route('admin.ferry.add-process') }}" method="POST" enctype="multipart/form-data" class="space-y-6">
+<form action="{{ $ferry ? route('admin.ferry.edit-process', ['ferry' => $ferry->id]) : route('admin.ferry.add-process') }}" method="POST" enctype="multipart/form-data" class="space-y-10">
     @csrf
 
-    <div class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-            <h2 class="card-title">Details</h2>
-            <p class="text-sm text-base-content/70">Fields marked <span class="text-error">*</span> are required. Images: JPG or PNG, up to 5 MB.</p>
-            <div class="grid gap-4 sm:grid-cols-2">
-                <label class="form-control w-full">
-                    <div class="label"><span class="label-text">Name <span class="text-error">*</span></span></div>
-                    <input type="text" name="name" class="input input-bordered w-full capitalize @error('name') input-error @enderror" placeholder="MV Anata" required maxlength="255" value="{{ old('name') }}">
-                    @error('name') <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                </label>
-                <label class="form-control w-full">
-                    <div class="label"><span class="label-text">Photo</span></div>
-                    <input type="file" name="image" class="file-input file-input-bordered w-full @error('image') file-input-error @enderror" accept=".jpg,.jpeg,.png" onchange="previewImage(this, 'preview-image')">
-                    @error('image') <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                </label>
-                <label class="form-control w-full sm:col-span-2">
-                    <div class="label"><span class="label-text">Description</span></div>
-                    <textarea name="description" rows="4" class="textarea textarea-bordered w-full @error('description') textarea-error @enderror" placeholder="Route, amenities and anything passengers should know">{{ old('description') }}</textarea>
-                    @error('description') <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                </label>
-            </div>
-            <img id="preview-image" class="h-52 w-72 rounded-lg border border-base-300 object-cover" alt="Preview of the ferry photo" hidden>
-        </div>
-    </div>
+    <section class="grid gap-6 lg:grid-cols-2 lg:gap-10" aria-label="The vessel">
+        <x-bo.photo name="image" label="Vessel photo" :current="$ferry?->image ? asset('ferries/' . $ferry->image) : null" accept=".jpg,.jpeg,.png" hint="JPG or PNG, up to 5 MB. A wide shot of the whole ship works best." />
 
-    <div class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-            <div class="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                    <h2 class="card-title">Fares <span class="text-error">*</span></h2>
-                    <p class="text-sm text-base-content/70">One fare per accommodation type. The ferry capacity is the total of the seats.</p>
-                </div>
-                <button type="button" id="add-fare" class="btn btn-outline btn-sm">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                    Add fare
-                </button>
-            </div>
-            @if (old('type'))
-                <p class="text-sm text-warning">Please choose the fare photos again: browsers do not keep selected files after an error.</p>
-            @endif
-            <div id="fare-container" class="space-y-4">
-                @foreach (old('type', []) as $index => $value)
-                    @include('admin.ferries.crud.fare-row', ['index' => $index])
-                @endforeach
-            </div>
-            <template id="fare-template">
-                @include('admin.ferries.crud.fare-row', ['index' => null])
-            </template>
+        <div class="space-y-5">
+            <label class="form-control w-full">
+                <span class="label"><span class="label-text">Name</span></span>
+                <input type="text" name="name" class="input w-full font-display text-xl font-bold @error('name') input-error @enderror" placeholder="MV Anata" required maxlength="255" value="{{ old('name', $ferry?->name) }}">
+                @error('name') <span class="mt-1 text-sm text-error">{{ $message }}</span> @enderror
+            </label>
+            <label class="form-control w-full">
+                <span class="label"><span class="label-text">Description</span></span>
+                <textarea name="description" rows="5" maxlength="5000" class="textarea w-full @error('description') textarea-error @enderror" placeholder="Route, amenities and anything passengers should know">{{ old('description', $ferry?->description) }}</textarea>
+                @error('description') <span class="mt-1 text-sm text-error">{{ $message }}</span> @enderror
+            </label>
         </div>
-    </div>
+    </section>
 
-    <div class="card bg-base-100 border border-base-300">
-        <div class="card-body">
-            <h2 class="card-title">Deck plans</h2>
-            <div class="grid gap-4 sm:grid-cols-3">
-                @foreach (['upper' => 'Upper deck', 'middle' => 'Middle deck', 'lower' => 'Lower deck'] as $deck => $label)
-                    <div class="space-y-3">
-                        <label class="form-control w-full">
-                            <div class="label"><span class="label-text">{{ $label }}</span></div>
-                            <input type="file" name="{{ $deck }}" class="file-input file-input-bordered w-full @error($deck) file-input-error @enderror" accept=".jpg,.jpeg,.png" onchange="previewImage(this, '{{ $deck }}-preview-image')">
-                            @error($deck) <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                        </label>
-                        <img id="{{ $deck }}-preview-image" class="h-44 w-full rounded-lg border border-base-300 object-contain" alt="Preview of the {{ strtolower($label) }} plan" hidden>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </div>
+    <x-bo.deck-designer :classes="$classes" :drawing="$drawing" :vehicles="$vehicles" :touched="$touched">
+        @foreach (['drawing', 'fares'] as $field)
+            @error($field) <p class="font-medium text-error">{{ $message }}</p> @enderror
+        @endforeach
+        @if (! $touched && $shown < $saved)
+            <p x-show="! touched">This ferry has {{ $saved }} seats and the drawing can show {{ $shown }} of them. Leave the drawing as it is to keep them all.</p>
+        @endif
 
-    <div class="flex justify-end gap-2">
+        @include('admin.ferries.crud.cargo-space')
+
+        <section aria-label="Classes and fares">
+            <h2 class="mb-5 font-display text-3xl font-extrabold tracking-tight">Classes and fares</h2>
+            @foreach ($classes as $class)
+                @include('admin.ferries.crud.fare-row')
+            @endforeach
+        </section>
+    </x-bo.deck-designer>
+
+    <div class="flex flex-wrap items-center justify-end gap-3 border-t border-base-300 pt-6">
         <a href="{{ route('admin.ferry') }}" class="btn btn-ghost">Cancel</a>
-        <button type="submit" class="btn btn-primary">Add ferry</button>
+        <button type="submit" class="btn btn-primary">{{ $ferry ? 'Save changes' : 'Add ferry' }}</button>
     </div>
 </form>
-
-<script>
-    // Shows the image picked in a file input
-    function previewImage(input, id) {
-        const image = document.getElementById(id);
-        const file = input.files[0];
-        if (image.src.startsWith('blob:')) URL.revokeObjectURL(image.src);
-        image.hidden = ! file;
-        if (file) image.src = URL.createObjectURL(file);
-    }
-
-    // Repeatable fares: each row is a copy of the template
-    const fareContainer = document.getElementById('fare-container');
-    const addFare = () => fareContainer.append(document.getElementById('fare-template').content.cloneNode(true));
-
-    document.getElementById('add-fare').addEventListener('click', addFare);
-    fareContainer.addEventListener('click', (event) => {
-        if (event.target.closest('[data-remove-fare]')) event.target.closest('.fare-row').remove();
-    });
-
-    // A ferry needs at least one fare, so the form starts with one
-    if (! fareContainer.children.length) addFare();
-</script>
 
 @include('admin.partials.footer')
