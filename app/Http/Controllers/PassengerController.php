@@ -21,55 +21,32 @@ class PassengerController extends Controller
      */
     public function input(Request $request)
     {
+        if (! session('passenger')) {
+            return redirect()->route('booking.search.show')->with('error', 'Your booking session has expired. Please search for your trip again.');
+        }
 
-        // Retrieve session variables
-        $trip_type = session('trip_type');
-        $origin = session('origin');
-        $destination = session('destination');
-        $passenger = session('passenger');
+        $trip = Schedules::chosen();
 
-        $dep_sched_id = session('dep_sched_id');
-        $dep_sched_type = session('dep_sched_type');
-        $dep_sched_price = session('dep_sched_price');
+        if (is_string($trip)) {
+            return redirect()->route('booking.schedule.show')->with('error', $trip);
+        }
 
-        $ret_sched_id = session('ret_sched_id');
-        $ret_sched_type = session('ret_sched_type');
-        $ret_sched_price = session('ret_sched_price');
-
-        // The dates come from the selected schedules, not from the form: the payment
-        // page charges the return leg only when return_date is set
-        $depSchedule = Schedules::find($dep_sched_id);
-        $retSchedule = Schedules::find($ret_sched_id);
-
-        $depart_date = $depSchedule ? date("j F Y", strtotime($depSchedule->departure_date)) : null;
-        $return_date = $retSchedule ? date("j F Y", strtotime($retSchedule->departure_date)) : null;
-
+        // Dates and fares come from the chosen sailings as they are now, not from the form
         session([
-            'depart_date' => $depart_date,
-            'return_date' => $return_date,
+            'depart_date' => $trip['dep']->departsAt()->format('j F Y'),
+            'return_date' => isset($trip['ret']) ? $trip['ret']->departsAt()->format('j F Y') : null,
+            'dep_sched_price' => $trip['dep']->fare->price,
+            'ret_sched_price' => $trip['ret']->fare->price ?? null,
         ]);
 
-        if($depart_date){
-
-            return view('booking.passenger', compact(
-                'trip_type',
-                'origin',
-                'destination',
-                'depart_date',
-                'return_date',
-                'passenger',
-                'dep_sched_id',
-                'dep_sched_type',
-                'dep_sched_price',
-                'ret_sched_id',
-                'ret_sched_type',
-                'ret_sched_price'
-            ));
-            
-        } else {
-            return view('partials.404');
-        }
-    
+        return view('booking.passenger', array_merge(
+            ['ret_sched_id' => null, 'ret_sched_type' => null, 'riders' => array_map(fn ($sailing) => $sailing->riders, array_values($trip))],
+            session()->only([
+                'trip_type', 'origin', 'destination', 'depart_date', 'return_date', 'passenger',
+                'dep_sched_id', 'dep_sched_type', 'dep_sched_price',
+                'ret_sched_id', 'ret_sched_type', 'ret_sched_price',
+            ])
+        ));
     }
 
     /**

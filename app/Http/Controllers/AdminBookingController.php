@@ -2,371 +2,237 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\BookingConfirmation;
+use App\Livewire\BookingsTable;
 use App\Models\Booking;
-use App\Models\ContactPerson;
-use App\Models\Fares;
+use App\Models\BookingCargo;
 use App\Models\Fee;
 use App\Models\Passenger;
 use App\Models\Payment;
-use App\Models\Ports;
 use App\Models\Schedules;
 use App\Models\Seat;
 use Carbon\Carbon;
-use Illuminate\Support\Str;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Validation\ValidationException;
 
 class AdminBookingController extends Controller
 {
     public function editBookingForm($booking)
     {
-        $booking = Booking::find($booking);
+        $booking = Booking::with('schedule.ferries.fares', 'payment.bookings.schedule', 'contactPerson', 'passengers')->find($booking);
 
         if (!$booking) {
-            return redirect()->back()->with('error', 'Booking not found.');
+            return redirect()->route('admin.booking')->with('error', 'Booking not found.');
         }
-
-        $fee = Fee::firstOrNew();
 
         $schedule = $booking->schedule;
 
-        $schedules = Schedules::with('ferries')->where('departure_port', $schedule->departure_port)
+        // Same vessel and route, so the same fares: moving only costs the rebooking fee
+        $schedules = Schedules::with('ferries.fares')->upcoming()
+            ->where('schedule_status', 'In Progress')
+            ->where('departure_port', $schedule->departure_port)
             ->where('arrival_port', $schedule->arrival_port)
             ->where('ferry_id', $schedule->ferry_id)
+            ->whereKeyNot($schedule->id)
+            ->orderBy('departure_date')->orderBy('departure_time')
+            ->limit(60) // shortcut: the next 60 sailings, add a date filter when people rebook further ahead
             ->get();
+        $seatsLeft = Schedules::seatsLeft($schedules);
+        $needed = $booking->passengers->countBy('accommodation');
 
         // Passengers and their seats are handled by the BookingSeats Livewire component
-
-        // Pass the user data to the view for editing
-        return view('admin.bookings.crud.edit-booking', compact('booking', 'schedules', 'fee'));
+        return view('admin.bookings.crud.edit-booking', [
+            'booking' => $booking,
+            'schedules' => $schedules->filter(fn ($option) => $needed->every(fn ($count, $class) => ($seatsLeft[$option->id][$class] ?? 0) >= $count)),
+            'seatsLeft' => $seatsLeft,
+            'fee' => Fee::firstOrNew(),
+            'readOnly' => BookingsTable::readOnly($booking),
+        ]);
     }
 
     // Update Booking
     public function updateBooking(Request $request, $bookingId)
     {
-        // Validate the request
-        $request->validate([
-            'booking-status' => 'required|in:Pending,Canceled,Paid',
-            'payment-method' => 'required|in:otc,gcash,paymaya,card,grab_pay',
-            'payment-date' => 'required|date',
-            'schedule' => 'required|exists:schedules,id',
-            'contact-name' => 'required|string|max:255',
-            'contact-email' => 'required|email|max:255',
-            'contact-phone' => 'required|numeric',
-            'contact-address' => 'required|string|max:255',
+        $found = Booking::findOrFail($bookingId);
 
+        // Only what is sent changes: "Cancel booking" sends a status and nothing else
+        $data = $request->validate([
+            'booking-status' => 'sometimes|required|in:Pending,Canceled,Paid',
+            'payment-method' => 'sometimes|required|in:otc,gcash,paymaya,card,grab_pay',
+            'payment-date' => 'sometimes|nullable|date|before_or_equal:' . now('Asia/Manila')->toDateString(),
+            'schedule' => 'sometimes|required|integer|exists:schedules,id',
+            'contact-name' => 'sometimes|required|string|max:255',
+            'contact-email' => 'sometimes|required|email|max:255',
+            // An older number in another form stays valid until it is changed
+            'contact-phone' => ['sometimes', 'required', 'string', 'max:255', ...($request->input('contact-phone') === $found->contactPerson?->phone ? [] : ['regex:/^09\d{9}$/'])],
+            'contact-address' => 'sometimes|required|string|max:255',
         ], [
-            'schedule.required' => 'Please select a schedule.',
-            'schedule.exists' => 'Invalid schedule selection.',
+            'schedule.*' => 'Choose a sailing from the list.',
+            'contact-phone.regex' => 'Use an 11-digit mobile number that starts with 09.',
+            'payment-date.before_or_equal' => 'The payment date cannot be in the future.',
         ]);
 
-        // Find the booking
-        $booking = Booking::findOrFail($bookingId);
+        $refuse = fn (string $field, string $why) => throw ValidationException::withMessages([$field => $why]);
 
-        if($request->input('booking-status') == 'Canceled')
-        {
-            // Clear Passenger Seat if Cancel
-            foreach($booking->passengers as $passenger){
+        $done = DB::transaction(function () use ($request, $found, $data, $refuse) {
+            // Locks before any plain read, payment first like PaymentGateway::settle(): whoever is second sees the
+            // other's result. The sailings are locked so two bookings cannot both take the last places.
+            $payment = Payment::lockForUpdate()->findOrFail($found->payment_id);
+            $legs = Booking::where('payment_id', $payment->id)->orderBy('id')->lockForUpdate()->get();
+            $booking = $legs->firstWhere('id', $found->id);
+            $sailings = Schedules::whereKey($legs->pluck('schedule_id')->push($data['schedule'] ?? $booking->schedule_id)->unique())
+                ->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+            $legs->load(['passengers' => fn ($query) => $query->lockForUpdate(), 'schedule.ferries.fares', 'contactPerson']);
 
-                // Passengers who never picked a seat have nothing to free
-                if (!$passenger->seat_id) {
-                    continue;
-                }
+            $was = $booking->status;
+            $status = $data['booking-status'] ?? $was;
+            $method = $data['payment-method'] ?? strtolower($payment->payment_method);
+            $target = $sailings[$data['schedule'] ?? $booking->schedule_id];
+            $moving = $target->id !== $booking->schedule->id;
+            $fee = $moving ? (float) Fee::firstOrNew()->rebooking_fee : 0.0;
 
-                $seat = Seat::find($passenger->seat_id);
+            $restatus = $status !== $was;
+            $dated = $payment->payment_date ? Carbon::parse($payment->payment_date)->toDateString() : null;
+            $newDate = isset($data['payment-date']) ? Carbon::parse($data['payment-date'])->toDateString() : $dated;
+            $newPayment = $method !== strtolower($payment->payment_method) || $newDate !== $dated;
 
-                $seat->seat_status = 'available';
-                $seat->save();
+            // Money we owe back or gave back is closed: only cancelling is left, and that keeps the refund record
+            $refunded = in_array($payment->payment_status, [Payment::REFUND_DUE, 'Refunded'], true);
+            $wasPaid = ! $refunded && in_array('Paid', [$was, $payment->payment_status], true);
 
-                $passenger = Passenger::find($passenger->id);
+            // Undoing or rewriting money already recorded is for whoever may refund.
+            // Otherwise a clerk could take cash, cancel the booking and keep it.
+            abort_if($wasPaid && ($restatus || $newPayment) && ! $request->user()->can('refunds'), 403, 'Ask a supervisor: your role cannot change or cancel a recorded payment.');
+            abort_if($fee > 0 && ! $request->user()->can('collect'), 403, 'Your role cannot charge the rebooking fee.');
 
-                $passenger->seat_id = null;
-                $passenger->save();
-
+            if ($refunded && ($newPayment || $moving || ($restatus && $status !== 'Canceled'))) {
+                $refuse('booking-status', 'The money for this booking was refunded or is waiting to be. Make a new booking.');
+            }
+            if ($was === 'Canceled' && $restatus) {
+                $refuse('booking-status', 'A cancelled booking gave its places away. Make a new booking.');
+            }
+            // Money is taken at the counter on the Payments page only (App\Services\CashDesk)
+            if (! $wasPaid && ($newPayment || ($restatus && $status === 'Paid'))) {
+                $refuse('booking-status', 'Take the payment on the Payments page.');
             }
 
-            $booking->status = $request->input('booking-status');
+            // One payment covers both legs of a round trip, so it always changes for both
+            $changed = $restatus || $newPayment ? $legs : collect([$booking]);
 
-            // Contact Info
-            $booking->contactPerson->name = ucwords($request->input('contact-name'));
-            $booking->contactPerson->email = $request->input('contact-email');
-            $booking->contactPerson->phone = $request->input('contact-phone');
-            $booking->contactPerson->address = $request->input('contact-address');
-
-            // Payment
-            $booking->payment->payment_status = $request->input('booking-status');
-            $booking->payment->payment_method = ucwords($request->input('payment-method'));
-            $booking->payment->payment_date = $request->input('payment-date');
-
-            // Save changes
-            $booking->contactPerson->save();
-            $booking->payment->save();
-            $booking->save();
-
-            // Redirect back with success message
-            return redirect()->route('admin.booking')->with('success', 'Booking canceled successfully');
-
-        }
-
-        if($booking->schedule->id != $request->input('schedule'))
-        {
-            // Clear Passenger Seat if Schedule Changed
-            foreach($booking->passengers as $passenger){
-
-                if ($passenger->seat_id) {
-                    $seat = Seat::find($passenger->seat_id);
-            
-                    $seat->seat_status = 'available';
-                    $seat->save();
-            
-                    $passenger = Passenger::find($passenger->id);
-            
-                    $passenger->seat_id = null;
-                    $passenger->save();
-                }
+            if ($changed->contains(fn ($leg) => BookingsTable::readOnly($leg))) {
+                $refuse('booking-status', 'This trip has departed or boarding has started. Only an administrator can change it.');
+            }
+            if ($payment->paymongo_id && (($restatus && $status === 'Pending') || $newPayment)) {
+                $refuse($newPayment ? 'payment-method' : 'booking-status', 'This booking was paid online. The gateway has the money, so it cannot go back to unpaid or change its payment method or date.');
             }
 
-            // Add Fee
-            $total = $booking->payment->payment_amount;
+            if ($moving) {
+                if ($status === 'Canceled') {
+                    $refuse('schedule', 'A cancelled booking cannot be moved to another sailing.');
+                }
+                if ($target->ferry_id !== $booking->schedule->ferry_id || $target->departure_port !== $booking->schedule->departure_port || $target->arrival_port !== $booking->schedule->arrival_port) {
+                    $refuse('schedule', 'A booking can only move to a sailing of the same vessel on the same route.');
+                }
 
-            $service = $booking->payment->service_total;
+                $times = $legs->map(fn ($leg) => ($leg->is($booking) ? $target : $leg->schedule)->departsAt());
 
-            $fee = Fee::firstOrNew();
+                if ($times->count() > 1 && $times[0]->gte($times[1])) {
+                    $refuse('schedule', 'The return trip has to leave after the departure trip.');
+                }
+                if ($why = self::doesNotFit($booking, $target, true)) {
+                    $refuse('schedule', $why);
+                }
 
-            $total_amount = $total + $fee->rebooking_fee;
+                $this->freeSeats(collect([$booking]), Passenger::tracksBoarding() ? ['boarded_at' => null] : []);
+                if (BookingCargo::tracksLoading()) {
+                    $booking->cargo()->update(['loaded_at' => null]);
+                }
 
-            $service_total = $service + $fee->rebooking_fee;
+                $booking->schedule_id = $target->id;
+            }
+            if ($restatus) {
+                $this->freeSeats($legs);
+                $legs->each(fn ($leg) => $leg->status = $status);
+                $payment->payment_status = match (true) {
+                    $refunded => $payment->payment_status,
+                    $status === 'Canceled' && $wasPaid => Payment::REFUND_DUE,
+                    default => $status,
+                };
+                $newDate = $status === 'Pending' ? null : $newDate;
+            }
 
-            $booking->status = $request->input('booking-status');
-            $booking->schedule_id = $request->input('schedule');
-
-            // Contact Info
-            $booking->contactPerson->name = ucwords($request->input('contact-name'));
-            $booking->contactPerson->email = $request->input('contact-email');
-            $booking->contactPerson->phone = $request->input('contact-phone');
-            $booking->contactPerson->address = $request->input('contact-address');
-
-            // Payment
-            $booking->payment->payment_amount = $total_amount;
-            $booking->payment->service_total = $service_total;
-            $booking->payment->payment_status = $request->input('booking-status');
-            $booking->payment->payment_method = ucwords($request->input('payment-method'));
-            $booking->payment->payment_date = $request->input('payment-date');
-
-        } else {
-
-            $booking->status = $request->input('booking-status');
-
-            // Contact Info
-            $booking->contactPerson->name = ucwords($request->input('contact-name'));
-            $booking->contactPerson->email = $request->input('contact-email');
-            $booking->contactPerson->phone = $request->input('contact-phone');
-            $booking->contactPerson->address = $request->input('contact-address');
-
-            // Payment
-            $booking->payment->payment_status = $request->input('booking-status');
-            $booking->payment->payment_method = ucwords($request->input('payment-method'));
-            $booking->payment->payment_date = $request->input('payment-date');
-        }
-
-        // Save changes
-        $booking->contactPerson->save();
-        $booking->payment->save();
-        $booking->save();
-
-        return redirect()->route('admin.booking')->with('success', 'Booking updated successfully');
-    }
-
-    // Scheulde Add Form
-    public function addBookingForm()
-    {
-        $ports = Ports::all();
-
-        $schedules = Schedules::all();
-
-        return view('admin.bookings.crud.add-booking', compact('schedules', 'ports'));
-    }
-    // AJAX Get Schedules
-    public function getSchedules(Request $request)
-    {
-        $origin = $request->input('origin');
-        $destination = $request->input('destination');
-
-        $today = Carbon::now('Asia/Manila')->format('Y-m-d');
-
-        $schedules = Schedules::join('ferries', 'schedules.ferry_id', '=', 'ferries.id')
-        ->where('schedules.departure_port', $origin)
-        ->where('schedules.arrival_port', $destination)
-        ->whereDate('schedules.departure_date', '>=', $today)
-        ->select('schedules.*', 'ferries.name as ferry_name')
-        ->get();
-
-        return response()->json(['schedules' => $schedules]);
-    }
-    // AJAX get Fares
-    public function getFares(Request $request)
-    {
-        $scheduleId = $request->input('schedule_id');
-
-        $schedule = Schedules::find($scheduleId);
-
-        if (!$schedule) {
-            return response()->json(['fares' => []]);
-        }
-
-        $fares = $schedule->ferries->fares;
-
-        return response()->json(['fares' => $fares]);
-    }
-
-    public function createBooking(Request $request)
-    {
-        //dd($request->all());
-
-        $request->validate([
-
-            // Validation for schedule and fare
-            'schedule' => 'required|exists:schedules,id',
-            'fare' => 'required|exists:fares,id',
-
-            // Validation for contact information
-            'contact-name' => 'required|string|max:255',
-            'contact-email' => 'required|email|max:255',
-            'contact-phone' => 'required|numeric|digits:11',
-            'contact-address' => 'required|string|max:255',
-
-            // Validation for passenger information
-            // (one entry per passenger in every list, they are read by the same index below)
-            'firstname' => 'required|array|min:1',
-            'lastname' => 'required|array|size:' . count((array) $request->input('firstname')),
-            'birthday' => 'required|array|size:' . count((array) $request->input('firstname')),
-            'gender' => 'required|array|size:' . count((array) $request->input('firstname')),
-            'firstname.*' => 'required|string|max:255',
-            'middlename.*' => 'nullable|string|max:255',
-            'lastname.*' => 'required|string|max:255',
-            'birthday.*' => 'required|date',
-            'gender.*' => 'required|in:Male,Female',
-
-            // Validation for payment information
-            'payment-method' => 'required|in:otc,gcash,paymaya,card,grab_pay',
-            'payment-date' => 'required|date',
-        ]);
-
-        // Retrieve schedule data
-        $schedule = Schedules::findOrFail($request->input('schedule'));
-
-        // Retrieve fare data
-        $fare = Fares::findOrFail($request->input('fare'));
-
-        if ($fare->ferry_id != $schedule->ferry_id) {
-            return redirect()->back()->withInput()->with('error', 'The selected fare does not belong to the ferry of the selected schedule.');
-        }
-
-        // Retrieve available seats based on schedule_id and class
-        $availableSeats = Seat::where('schedule_id', $schedule->id)
-        ->where('class', $fare->type)
-        ->where('seat_status', 'available')
-        ->get();
-
-        // Check if there are enough available seats for the total number of passengers
-        $totalPassengers = count($request->input('firstname'));
-
-        // Passengers already booked here who have not picked a seat yet still need one
-        $unseatedPassengers = Passenger::whereNull('seat_id')
-            ->where('accommodation', $fare->type)
-            ->whereHas('booking', function ($query) use ($schedule) {
-                $query->where('schedule_id', $schedule->id)->where('status', '!=', 'Canceled');
-            })
-            ->count();
-
-        if (count($availableSeats) - $unseatedPassengers < $totalPassengers) {
-            // Redirect back with an error message
-            return redirect()->back()->withInput()->with('error', 'Not enough available seats for the selected schedule and fare type.');
-        }
-
-        // Calculate total fare based on the fare price
-        $totalFare = $totalPassengers * $fare->price;
-        
-        $payment = new Payment();
-        $payment->payment_amount = $totalFare;
-        $payment->depart_total = $totalFare;
-        $payment->return_total = 0;
-        $payment->discount_total = 0;
-        $payment->service_total = 0;
-        $payment->payment_date = $request->input('payment-date');
-        $payment->payment_method = ucfirst($request->input('payment-method'));
-        $payment->payment_status = 'Paid';
-
-        // Payment, contact, booking and passengers are saved together or not at all
-        DB::beginTransaction();
-
-        $payment->save(); // Save the record to the database
-        // Get ID
-        $paymentId = $payment->id;
-
-        // Create a new ContactPerson instance
-        $contactPerson = new ContactPerson();
-        $contactPerson->name = $request->input('contact-name');
-        $contactPerson->email = $request->input('contact-email');
-        $contactPerson->phone = $request->input('contact-phone');
-        $contactPerson->address = $request->input('contact-address');
-
-        $contactPerson->save(); // Save the record to the database
-        // Get ID
-        $contactPersonId = $contactPerson->id;
-
-        // Check for uniqueness
-        do {
-            // Generate random 4 letters
-            $letters = Str::random(4);
-            // Generate random 10 numbers
-            $numbers = Str::random(11);
-
-            $referenceNumber = $letters . '-' . $numbers;
-        } while (Booking::where('reference_number', $referenceNumber)->exists());
-
-        $booking = new Booking();
-        $booking->contact_person_id = $contactPersonId;
-        $booking->schedule_id = $schedule->id;
-        $booking->payment_id = $paymentId;
-        $booking->trip_type = 'One Way';
-        $booking->status = 'Paid';
-        $booking->reference_number = $referenceNumber;
-
-        $booking->save(); // Save the record to the database
-        
-        // Get ID
-        $bookingId = $booking->id;
-
-        // Save each passenger to the database
-        foreach ($request->input('firstname') as $index => $firstname) {
-            $passenger = new Passenger([
-                'first_name' => ucfirst($firstname),
-                'middle_name' => ucfirst($request->input('middlename.' . $index) ?? ''),
-                'last_name' => ucfirst($request->input('lastname.' . $index) ?? ''),
-                'birthdate' => $request->input('birthday.' . $index),
-                'gender' => $request->input('gender.' . $index),
-                'accommodation' => $fare->type,
-                'seat_id' => null,
-                'discount_type' => 'Regular',
-                'booking_id' => $bookingId,
+            $legs->each->save();
+            $payment->fill([
+                'payment_amount' => $payment->payment_amount + $fee,
+                'service_total' => $payment->service_total + $fee,
+                'payment_method' => ucfirst($method),
             ]);
 
-            $passenger->save(); // Save the record to the database
+            // Left alone when unchanged: a gateway payment stores the time as well
+            if ($newDate !== $dated) {
+                $payment->payment_date = $newDate;
+            }
+
+            $payment->save();
+
+            $contact = collect(['name', 'email', 'phone', 'address'])
+                ->filter(fn ($field) => isset($data["contact-$field"]))
+                ->mapWithKeys(fn ($field) => [$field => $data["contact-$field"]]);
+
+            if (isset($contact['name'])) {
+                $contact['name'] = ucwords($contact['name']);
+            }
+
+            $booking->contactPerson->update($contact->all());
+
+            return match (true) {
+                $restatus && $status === 'Canceled' && $wasPaid => 'Booking cancelled. ₱ ' . number_format((float) $payment->payment_amount, 2) . ' is now listed as a refund to make.',
+                $restatus && $status === 'Canceled' => 'Booking cancelled. Its seats and deck space are free again.',
+                $moving => 'Booking moved. Choose new seats for its passengers.',
+                default => 'Booking updated.',
+            };
+        });
+
+        // Back to the list, with this booking open
+        return redirect()->route('admin.booking', ['booking' => $found->id])->with('success', $done);
+    }
+
+    /** Why a booking that holds no places on this sailing cannot take them now; null when it fits. The sailing must be locked. */
+    public static function doesNotFit(Booking $booking, Schedules $sailing, bool $moves = false): ?string
+    {
+        if (! $sailing->isOpen()) {
+            return 'That sailing has left, was cancelled or is closed. Choose another sailing.';
         }
 
-        DB::commit();
+        $sailing->loadMissing('ferries.fares');
+        $left = Schedules::seatsLeft(collect([$sailing]), $booking)[$sailing->id] ?? [];
 
-        // Sent once everything is saved; a mail failure must not fail a booking that is already paid
-        try {
-            Mail::to($request->input('contact-email'))->send(new BookingConfirmation($booking));
-        } catch (\Throwable $e) {
-            report($e);
+        // A seat it still has on this sailing is already counted as taken
+        $needed = $booking->passengers->filter(fn ($passenger) => $moves || ! $passenger->seat_id)->countBy('accommodation');
+
+        foreach ($needed as $class => $count) {
+            $free = $left[$class] ?? 0;
+
+            if ($free < $count) {
+                return "The {$sailing->departsAt()->format('M j, g:i A')} sailing has $free $class seats left and this booking needs $count.";
+            }
         }
 
-        // Redirect back with success message
-        return redirect()->route('admin.booking')->with('success', 'Booking created successfully');
+        return BookingCargo::doesNotFit(BookingCargo::room(collect([$sailing]), $booking)[$sailing->id], $booking->cargoLines());
+    }
+
+    private function freeSeats(Collection $bookings, array $also = []): void
+    {
+        $passengers = $bookings->flatMap->passengers;
+
+        Seat::whereKey($passengers->pluck('seat_id')->filter())->update(['seat_status' => 'available']);
+        Passenger::whereKey($passengers->pluck('id'))->update(['seat_id' => null] + $also);
+    }
+
+    /** The ticket counter; App\Livewire\WalkInBooking does the selling. */
+    public function addBookingForm()
+    {
+        return view('admin.bookings.crud.add-booking');
     }
 }

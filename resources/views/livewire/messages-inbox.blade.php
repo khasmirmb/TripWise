@@ -1,108 +1,180 @@
 {{-- wire:poll: new contact-form messages show up without a reload.
-     Two panes from 1024px (list + reading pane); below that one pane at a time. --}}
+     List and reading pane from 1024px; below that one at a time. The open message is drawn as the same
+     postcard the customer wrote it on (contact page). --}}
 @php
-    $filtered = $search !== '' || $filter === 'unread';
+    $focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+    $filtered = trim($search) !== '' || $filter !== '';
+    $stripes = ['#d7263d', '#f2b705', '#1b9e5a', '#1769c2', '#e8590c'];
+    // Stored in UTC; the terminal reads Manila time
+    $local = fn ($message) => $message->created_at?->timezone('Asia/Manila');
+    $when = fn ($message) => $local($message)?->format($local($message)->isToday() ? 'g:i A' : ($local($message)->isCurrentYear() ? 'M j' : 'M j, Y'));
 @endphp
-<div class="space-y-6" wire:poll.10s>
-    <div>
-        <h1 class="font-display text-3xl font-bold tracking-tight">Messages</h1>
-        <p class="mt-1 text-base-content/60">
-            Sent from the contact form on the public site.
-            @if ($unread > 0)
-                <span class="font-semibold text-base-content">{{ number_format($unread) }} unread.</span>
-            @else
-                Everything is read.
-            @endif
-        </p>
+<div class="space-y-8" wire:poll.10s>
+    <x-bo.page title="Messages" :lede="$counts['unread'] > 0
+        ? trans_choice('{1} One message is waiting to be read.|[2,*] :count messages are waiting to be read.', $counts['unread'])
+        : 'Postcards from the contact page land here. Everything is read.'" />
+
+    <div class="bo-bar {{ $opened ? 'max-lg:!hidden' : '' }}">
+        <label class="relative block w-full sm:w-80">
+            <span class="sr-only">Search messages</span>
+            <svg class="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-base-content/50" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z" /></svg>
+            <input type="search" wire:model.live.debounce.300ms="search" maxlength="100" class="input w-full !pl-11" placeholder="Sender, subject or words">
+        </label>
+        <x-bo.segmented name="filter" aria-label="Which messages" wire:model.live="filter" :options="[
+            '' => 'All ' . number_format($counts['']),
+            'unread' => 'Unread ' . number_format($counts['unread']),
+            'read' => 'Read ' . number_format($counts['read']),
+        ]" />
+        <span wire:loading.delay wire:target="search,filter" class="loading loading-spinner loading-sm mb-3 text-primary" role="status" aria-label="Loading"></span>
     </div>
 
-    <section class="grid overflow-hidden rounded-2xl border border-base-300 bg-base-100 lg:h-[calc(100vh-15rem)] lg:min-h-[32rem] lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]" aria-label="Inbox">
-        {{-- List --}}
-        <div class="{{ $opened ? 'hidden lg:flex' : 'flex' }} min-h-0 flex-col lg:border-r lg:border-base-300">
-            <div class="flex flex-wrap items-center gap-3 border-b border-base-300 p-4">
-                @include('admin.components.search', ['placeholder' => 'Sender, subject or message'])
-                <div class="bo-seg" role="group" aria-label="Filter messages">
-                    <button type="button" wire:click="$set('filter', '')" aria-pressed="{{ $filter === 'unread' ? 'false' : 'true' }}">All</button>
-                    <button type="button" wire:click="$set('filter', 'unread')" aria-pressed="{{ $filter === 'unread' ? 'true' : 'false' }}">
-                        Unread
-                        @if ($unread > 0)
-                            <span class="grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1.5 text-xs font-bold tabular-nums text-accent-content">{{ $unread > 99 ? '99+' : $unread }}</span>
-                        @endif
-                    </button>
-                </div>
-                <span wire:loading wire:target="search,filter" class="loading loading-spinner loading-sm text-primary" role="status" aria-label="Loading"></span>
-            </div>
+    @if ($messages->isEmpty() && ! $opened)
+        @if ($filtered)
+            <x-bo.empty :title="$filter === 'unread' && trim($search) === '' ? 'Nothing left to read' : 'No messages match'" text="Try other words, or go back to the whole inbox.">
+                <button type="button" class="btn btn-outline" wire:click="clearFilters">Show all messages</button>
+            </x-bo.empty>
+        @else
+            <x-bo.empty title="No messages yet" text="When someone writes through the contact page, their message lands here within seconds." />
+        @endif
+    @else
+        <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,26rem)_minmax(0,1fr)] xl:gap-8">
+            {{-- List --}}
+            <section class="{{ $opened ? 'hidden lg:block' : '' }} min-w-0" aria-label="Inbox" x-data x-on:keydown.down.prevent="$focus.within($root).next()" x-on:keydown.up.prevent="$focus.within($root).previous()">
+                @if ($messages->isEmpty())
+                    <p class="rounded-2xl border-2 border-dashed border-base-300 p-6 text-base-content/70">Nothing else here. <button type="button" class="font-semibold text-base-content underline underline-offset-4 {{ $focus }}" wire:click="clearFilters">Show all messages</button></p>
+                @else
+                    {{-- Two lines a message, unread ones first --}}
+                    <ul class="bo-rows" data-list>
+                        @foreach ($messages as $message)
+                            <li wire:key="message-{{ $message->id }}">
+                                <button type="button" wire:click="open({{ $message->id }})" aria-pressed="{{ $opened?->id === $message->id ? 'true' : 'false' }}" class="bo-row grid-cols-[.625rem_minmax(0,1fr)_auto]">
+                                    <span class="row-span-2 size-2.5 rounded-full {{ $message->read ? '' : 'bg-primary' }}" aria-hidden="true"></span>
+                                    <span class="truncate {{ $message->read ? 'text-base-content/80' : 'font-bold' }}">@unless ($message->read)<span class="sr-only">Unread: </span>@endunless{{ $message->subject }}</span>
+                                    @if (! $message->read && ($days = (int) $message->created_at?->diffInDays()) > 0)
+                                        <span class="text-sm font-semibold tabular-nums">Waiting {{ $days }} {{ Str::plural('day', $days) }}</span>
+                                    @else
+                                        <span class="text-sm tabular-nums text-base-content/60">{{ $when($message) }}</span>
+                                    @endif
+                                    <span class="col-span-2 col-start-2 truncate text-sm text-base-content/70">{{ $message->email }}</span>
+                                </button>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+                @include('livewire.fleet.pagination', ['paginator' => $messages])
+            </section>
 
-            @if ($messages->isEmpty())
-                <div class="flex flex-1 items-center justify-center">
-                    @if ($filtered)
-                        @include('admin.components.empty', ['title' => $filter === 'unread' && $search === '' ? 'Nothing unread' : 'No messages match', 'text' => 'Show all messages or try another search.', 'action' => 'Show all messages', 'click' => "\$set('filter', ''); \$set('search', '')"])
-                    @else
-                        @include('admin.components.empty', ['title' => 'No messages yet', 'text' => 'When someone writes through the contact form, the message lands here within seconds.', 'icon' => 'M21.75 6.75v10.5a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V6.75m19.5 0A2.25 2.25 0 0 0 19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25m19.5 0v.243a2.25 2.25 0 0 1-1.07 1.916l-7.5 4.615a2.25 2.25 0 0 1-2.36 0L3.32 8.91a2.25 2.25 0 0 1-1.07-1.916V6.75'])
-                    @endif
-                </div>
-            @else
-                <ul class="min-h-0 flex-1 divide-y divide-base-300 overflow-y-auto">
-                    @foreach ($messages as $message)
-                        @php $current = $opened?->id === $message->id; @endphp
-                        <li wire:key="message-{{ $message->id }}">
-                            <button type="button" wire:click="open({{ $message->id }})" @if ($current) aria-current="true" @endif
-                                class="relative flex w-full gap-3 px-4 py-3.5 text-left transition-colors duration-150 ease-out hover:bg-base-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary {{ $current ? 'bg-base-200' : '' }}">
-                                @if ($current)
-                                    <span class="absolute inset-y-0 left-0 w-[3px] bg-base-content" aria-hidden="true"></span>
-                                @endif
-                                {{-- Unread: a teal dot and heavier type --}}
-                                <span class="mt-1.5 size-2 shrink-0 rounded-full {{ $message->read ? 'bg-transparent' : 'bg-primary' }}" aria-hidden="true"></span>
-                                <span class="min-w-0 flex-1">
-                                    <span class="flex items-baseline justify-between gap-3">
-                                        <span class="truncate text-sm {{ $message->read ? 'font-medium text-base-content/70' : 'font-bold' }}">{{ $message->email }}</span>
-                                        <span class="shrink-0 text-xs tabular-nums text-base-content/60">{{ $message->created_at?->isToday() ? $message->created_at->format('g:i A') : $message->created_at?->format('M j') }}</span>
-                                    </span>
-                                    <span class="mt-0.5 block truncate text-sm {{ $message->read ? 'text-base-content/70' : 'font-semibold' }}">
-                                        @unless ($message->read)<span class="sr-only">Unread: </span>@endunless{{ $message->subject }}
-                                    </span>
-                                    <span class="mt-0.5 block truncate text-sm text-base-content/60">{{ \Illuminate\Support\Str::limit($message->message, 90) }}</span>
-                                </span>
-                            </button>
-                        </li>
-                    @endforeach
-                </ul>
-            @endif
-
-            @include('livewire.fleet.pagination', ['paginator' => $messages])
-        </div>
-
-        {{-- Reading pane --}}
-        <div class="{{ $opened ? 'flex' : 'hidden lg:flex' }} min-h-0 flex-col">
-            @if ($opened)
-                <div class="flex items-center gap-2 border-b border-base-300 p-3 lg:hidden">
-                    <button type="button" wire:click="close" class="btn btn-ghost btn-sm">
+            {{-- Reading pane --}}
+            <section class="{{ $opened ? '' : 'hidden lg:block' }} bo-beside min-w-0" aria-label="Open message"
+                x-data x-init="new ResizeObserver(() => document.documentElement.style.setProperty('--beside', $el.offsetHeight + 'px')).observe($el)">
+                @if ($opened)
+                    <div class="mb-4 flex flex-wrap items-center justify-between gap-3 {{ $waiting > 0 ? '' : 'lg:hidden' }}">
+                    <button type="button" wire:click="close" class="btn btn-outline lg:hidden">
                         <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M15.75 19.5 8.25 12l7.5-7.5" /></svg>
                         All messages
                     </button>
-                </div>
-                <article class="min-h-0 flex-1 overflow-y-auto p-5 lg:p-8" wire:key="reading-{{ $opened->id }}" wire:loading.class="opacity-50" wire:target="open">
-                    <h2 class="break-words font-display text-2xl font-bold leading-tight tracking-tight">{{ $opened->subject }}</h2>
-                    <p class="mt-2 text-sm text-base-content/60">
-                        From <a class="link-hover link font-medium text-base-content" href="mailto:{{ $opened->email }}">{{ $opened->email }}</a>,
-                        {{ $opened->created_at?->format('M j, Y · g:i A') }}
-                    </p>
-                    <div class="mt-6 max-w-[70ch] whitespace-pre-line break-words leading-relaxed">{{ $opened->message }}</div>
-                </article>
-                <div class="flex flex-wrap items-center justify-end gap-2 border-t border-base-300 p-4">
-                    <button type="button" class="btn btn-outline btn-error" wire:click="delete({{ $opened->id }})" wire:confirm="Delete this message? This cannot be undone.">Delete</button>
-                    <a class="btn btn-primary" href="mailto:{{ $opened->email }}?subject={{ rawurlencode('Re: ' . $opened->subject) }}">
-                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.75" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M9 15 3 9m0 0 6-6M3 9h12a6 6 0 0 1 0 12h-3" /></svg>
-                        Reply by email
-                    </a>
-                </div>
-            @else
-                <div class="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-14 text-center">
-                    <svg class="mb-1 size-10 text-base-content/30" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.25" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.75 9v.906a2.25 2.25 0 0 1-1.183 1.981l-6.478 3.488M2.25 9v.906a2.25 2.25 0 0 0 1.183 1.981l6.478 3.488m8.839 2.51-4.66-2.51m0 0-1.023-.55a2.25 2.25 0 0 0-2.134 0l-1.022.55m0 0-4.661 2.51m16.5 1.615a2.25 2.25 0 0 1-2.25 2.25h-15a2.25 2.25 0 0 1-2.25-2.25V8.844a2.25 2.25 0 0 1 1.183-1.981l7.5-4.039a2.25 2.25 0 0 1 2.134 0l7.5 4.039a2.25 2.25 0 0 1 1.183 1.98V19.5Z" /></svg>
-                    <p class="font-semibold">{{ $messages->isEmpty() ? 'Nothing to read' : 'Pick a message to read it' }}</p>
-                    <p class="max-w-xs text-sm text-base-content/60">{{ $messages->isEmpty() ? 'This pane shows the message you open from the list.' : 'Opening a message marks it as read.' }}</p>
-                </div>
-            @endif
+                    @if ($waiting > 0)
+                        <button type="button" wire:click="next" wire:loading.attr="disabled" class="btn btn-outline lg:ml-auto">Next unread, {{ number_format($waiting) }} left</button>
+                    @endif
+                    </div>
+
+                    {{-- Phones: who and when, then the text, then the buttons. From 1280px the address side of the card sits on the right --}}
+                    <article wire:key="reading-{{ $opened->id }}" wire:loading.class="opacity-50" wire:target="open,next"
+                        class="grid rounded-3xl border-2 border-base-300 bg-base-100 transition-opacity duration-150 xl:grid-cols-[minmax(0,1fr)_18rem] xl:grid-rows-[1fr_auto]">
+                        <div class="flex min-w-0 items-start justify-between gap-4 border-b-2 border-dashed border-base-300 p-5 sm:px-8 xl:col-start-2 xl:border-b-0 xl:border-l-2 xl:p-6">
+                            <div class="min-w-0 space-y-4">
+                                <div class="min-w-0" x-data="{ copied: false }">
+                                    <p class="text-sm font-semibold text-base-content/60">Reply to</p>
+                                    <p class="break-words font-semibold">{{ $opened->email }}</p>
+                                    <button type="button" class="min-h-11 text-sm font-semibold underline decoration-base-content/30 decoration-2 underline-offset-4 hover:decoration-base-content {{ $focus }}"
+                                        x-show="navigator.clipboard" x-on:click="navigator.clipboard.writeText(@js($opened->email)).then(() => { copied = true; setTimeout(() => copied = false, 2000) })">
+                                        <span aria-live="polite" x-text="copied ? 'Copied' : 'Copy address'">Copy address</span>
+                                    </button>
+                                </div>
+                                <div>
+                                    <p class="text-sm font-semibold text-base-content/60">Received</p>
+                                    <p class="font-semibold tabular-nums">{{ $local($opened)?->format('D, M j, g:i A') }}</p>
+                                    <p class="text-sm text-base-content/70">{{ $opened->created_at?->diffForHumans() }}</p>
+                                </div>
+                            </div>
+                            {{-- The stamp from the contact page --}}
+                            <span class="flex h-16 w-[3.25rem] shrink-0 rotate-3 flex-col border-4 border-dotted border-base-100 outline outline-1 outline-base-300" aria-hidden="true">
+                                @foreach ($stripes as $stripe)
+                                    <span class="flex-1" style="background:{{ $stripe }}"></span>
+                                @endforeach
+                            </span>
+                        </div>
+
+                        <div class="min-w-0 p-5 sm:p-8 lg:min-h-[20rem] xl:col-start-1 xl:row-span-2 xl:row-start-1 xl:min-h-[28rem]">
+                            <h2 class="break-words font-display text-3xl font-extrabold leading-tight tracking-tight">{{ $opened->subject }}</h2>
+                            <div class="mt-5 max-w-[65ch] whitespace-pre-line break-words text-lg leading-relaxed">{{ $opened->message }}</div>
+                        </div>
+
+                        <div class="grid gap-3 border-t-2 border-dashed border-base-300 p-5 sm:grid-cols-3 sm:px-8 xl:col-start-2 xl:grid-cols-1 xl:border-l-2 xl:border-t-0 xl:p-6">
+                            <a class="btn btn-primary" href="{{ $opened->replyLink() }}">Reply by email</a>
+                            <button type="button" class="btn btn-outline" wire:click="markUnread" wire:loading.attr="disabled">Mark as unread</button>
+                            <button type="button" class="btn btn-outline btn-error" onclick="document.getElementById('delete-message').showModal()">Delete message</button>
+                        </div>
+                    </article>
+
+                    @if ($bookings->isNotEmpty() || $others->isNotEmpty())
+                        <div class="mt-6 grid gap-6 md:grid-cols-2">
+                            @if ($bookings->isNotEmpty())
+                                <div class="min-w-0">
+                                    <h3 class="font-display text-xl font-bold">Their bookings</h3>
+                                    <ul class="mt-3 space-y-3">
+                                        @foreach ($bookings as $booking)
+                                            <li>
+                                                <a href="{{ route('admin.booking', ['search' => $booking->reference_number]) }}" class="block rounded-2xl border-2 border-base-300 bg-base-100 p-4 transition duration-150 ease-out hover:-translate-y-0.5 hover:border-base-content/50 active:scale-[.98] motion-reduce:transition-none {{ $focus }}">
+                                                    <span class="flex items-center justify-between gap-3">
+                                                        <span class="truncate font-display text-lg font-bold">{{ $booking->schedule?->departure_port }} to {{ $booking->schedule?->arrival_port }}</span>
+                                                        @include('admin.components.status', ['status' => $booking->status])
+                                                    </span>
+                                                    <span class="mt-0.5 block truncate text-sm tabular-nums text-base-content/70">{{ $booking->schedule?->departsAt()->format('M j, g:i A') }}, {{ $booking->reference_number }}</span>
+                                                    @if (strcasecmp((string) $booking->contactPerson?->email, $opened->email) !== 0)
+                                                        <span class="mt-1 block text-sm font-semibold">Named in the message, but booked with another email. Check who is asking.</span>
+                                                    @endif
+                                                </a>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+                            @if ($others->isNotEmpty())
+                                <div class="min-w-0">
+                                    <h3 class="font-display text-xl font-bold">Other messages from them</h3>
+                                    <ul class="mt-3 space-y-3">
+                                        @foreach ($others as $other)
+                                            <li wire:key="other-{{ $other->id }}">
+                                                <button type="button" wire:click="open({{ $other->id }})" class="block w-full rounded-2xl border-2 border-base-300 bg-base-100 p-4 text-left transition duration-150 ease-out hover:-translate-y-0.5 hover:border-base-content/50 active:scale-[.98] motion-reduce:transition-none {{ $focus }}">
+                                                    <span class="block truncate font-display text-lg font-bold">{{ $other->subject }}</span>
+                                                    <span class="mt-0.5 block text-sm tabular-nums text-base-content/70">{{ $when($other) }}{{ $other->read ? '' : ', not read yet' }}</span>
+                                                </button>
+                                            </li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endif
+                        </div>
+                    @endif
+                @else
+                    <div class="grid min-h-[26rem] place-content-center gap-1 rounded-3xl border-2 border-dashed border-base-300 px-6 py-14 text-center">
+                        <p class="font-display text-2xl font-bold">Pick a message to read it</p>
+                        <p class="text-base-content/70">Opening one marks it as read.</p>
+                        @if ($waiting > 0)
+                            <button type="button" wire:click="next" wire:loading.attr="disabled" class="btn btn-outline mx-auto mt-4">Open the newest unread</button>
+                        @endif
+                    </div>
+                @endif
+            </section>
         </div>
-    </section>
+    @endif
+
+    <x-bo.dialog id="delete-message" title="Delete this message?">
+        <p class="text-base-content/70">It leaves the inbox for everyone and cannot be brought back.</p>
+        <div class="modal-action">
+            <button type="button" class="btn btn-outline" onclick="this.closest('dialog').close()">Keep it</button>
+            <button type="button" class="btn btn-outline btn-error" wire:click="delete" onclick="this.closest('dialog').close()">Delete message</button>
+        </div>
+    </x-bo.dialog>
 </div>

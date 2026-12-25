@@ -1,176 +1,162 @@
-{{-- Edit booking, shared by admin and staff --}}
+{{-- Edit booking. The rules live in AdminBookingController::updateBooking(); this page only offers what they allow. --}}
 @include('admin.partials.header')
 
     @php
-        $scope = auth()->user()->type;
         $payment = $booking->payment;
-        $method = strtolower((string) old('payment-method', $payment->payment_method));
-        $departs = \Carbon\Carbon::parse($booking->schedule->departure_date . ' ' . $booking->schedule->departure_time);
-        $section = 'grid gap-x-8 gap-y-4 border-b border-base-300 p-4 last:border-b-0 sm:p-5 lg:grid-cols-[15rem_minmax(0,1fr)]';
-        $chip = 'inline-flex h-11 cursor-pointer select-none items-center rounded-xl border border-base-300 bg-base-100 px-4 text-sm font-medium transition duration-150 ease-out hover:border-base-content/40 active:scale-[.97] peer-checked:border-base-content peer-checked:bg-base-content peer-checked:text-base-100 peer-focus-visible:outline peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary';
+        $contact = $booking->contactPerson;
+        $sailing = $booking->schedule;
+        $departs = $sailing->departsAt();
+        $place = fn ($port) => \App\Models\Ports::place($port);
+        $money = fn ($amount) => '₱ ' . number_format((float) $amount, 2);
+        $mayCollect = auth()->user()->can('collect');
+        $mayRefund = auth()->user()->can('refunds');
+        $online = filled($payment->paymongo_id);
+        $refunded = in_array($payment->payment_status, [\App\Models\Payment::REFUND_DUE, 'Refunded'], true);
+        $paid = ! $refunded && in_array('Paid', [$booking->status, $payment->payment_status], true);
+        $mayCorrect = $paid && $mayRefund && ! $online;
+        $rebooking = (float) $fee->rebooking_fee;
+        $roundTrip = $payment->bookings->count() > 1;
+        $cancelled = $booking->status === 'Canceled';
+        $mayCancel = ! $cancelled && (! $paid || $mayRefund);
+        $input = fn (string $field) => 'input w-full' . ($errors->has($field) ? ' input-error' : '');
     @endphp
 
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div class="min-w-0">
-            <a href="{{ route($scope . '.booking') }}" class="mb-2 inline-flex items-center gap-1 text-sm font-medium text-base-content/60 hover:text-base-content">
-                @include('livewire.fleet.icon', ['name' => 'back', 'class' => 'size-4'])
-                Bookings
+    <x-bo.page :title="$place($sailing->departure_port) . ' to ' . $place($sailing->arrival_port)">
+        <p class="mt-2 text-base-content/70 lg:text-lg">{{ $departs->format('l, F j, Y') }} at {{ $departs->format('g:i A') }} on {{ $sailing->ferries->name }}</p>
+        <p class="mt-3 flex flex-wrap items-center gap-3">
+            <span class="break-all font-mono text-lg font-semibold">{{ $booking->reference_number }}</span>
+            @include('admin.components.status', ['status' => $booking->status])
+        </p>
+        <x-slot:actions>
+            <a href="{{ route('admin.booking', ['booking' => $booking->id]) }}" class="btn btn-outline">
+                @include('livewire.fleet.icon', ['name' => 'back'])
+                All bookings
             </a>
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
-                <h1 class="break-all font-display text-3xl font-bold tracking-tight tabular-nums">{{ $booking->reference_number }}</h1>
-                @include('admin.components.status', ['status' => $booking->status])
-            </div>
-            <p class="mt-1 flex flex-wrap items-center gap-x-1.5 text-sm text-base-content/60">
-                <span>{{ $booking->schedule->departure_port }}</span>
-                @include('livewire.fleet.icon', ['name' => 'arrow', 'class' => 'size-4'])
-                <span class="sr-only">to</span>
-                <span>{{ $booking->schedule->arrival_port }},</span>
-                <span>{{ $departs->format('M j, Y · g:i A') }}, {{ $booking->trip_type }}</span>
-            </p>
-        </div>
-        <a href="{{ route($scope . '.generate.pdf', ['payment' => $payment->id, 'contact' => $booking->contactPerson->id, 'booking' => $booking->id]) }}" class="btn btn-outline">
-            @include('livewire.fleet.icon', ['name' => 'download'])
-            E-ticket
-        </a>
+            @unless ($cancelled)
+                <x-bo.print-ticket :booking="$booking->id" />
+            @endunless
+        </x-slot:actions>
+    </x-bo.page>
+
+    @if ($errors->has('booking-status'))
+        <div role="alert" class="rounded-xl border-2 border-error px-4 py-3 font-semibold">{{ $errors->first('booking-status') }}</div>
+    @else
+        @include('admin.components.flash')
+    @endif
+
+    <div id="seats" class="scroll-mt-20">
+        <livewire:booking-seats :booking-id="$booking->id" />
     </div>
 
-    @include('admin.components.flash')
+    @if ($readOnly)
+        <x-bo.panel title="This booking can no longer be changed" hint="The trip has departed or boarding has started. Only an administrator can still change it." />
+    @else
+        <form action="{{ route('admin.booking.edit-process', ['booking' => $booking->id]) }}" method="POST" class="space-y-6"
+            x-data="{ sailing: @js((string) old('schedule', $sailing->id)), sending: false }" @submit="sending = true">
+            @csrf
 
-    <livewire:booking-seats :scope="$scope" :booking-id="$booking->id" />
-
-    <form action="{{ route($scope . '.booking.edit-process', ['booking' => $booking->id]) }}" method="POST" class="space-y-4">
-        @csrf
-
-        <div class="rounded-2xl border border-base-300 bg-base-100">
-            <section class="{{ $section }}">
-                <div>
-                    <h2 class="font-display text-lg font-semibold">Status</h2>
-                    <p class="text-sm text-base-content/60">Cancelling a booking releases its passengers' seats.</p>
-                </div>
-                <fieldset>
-                    <legend class="sr-only">Payment status</legend>
-                    <div class="flex flex-wrap gap-2">
-                        @foreach (['Pending', 'Paid', 'Canceled'] as $status)
-                            <label>
-                                <input type="radio" name="booking-status" value="{{ $status }}" class="peer sr-only" @checked(old('booking-status', $booking->status) == $status)>
-                                <span class="{{ $chip }}">{{ $status }}</span>
+            <div class="grid items-start gap-6 lg:grid-cols-2 2xl:grid-cols-3">
+                <x-bo.panel title="Contact person" :hint="$roundTrip ? 'Gets the e-tickets. The same person for both trips.' : 'Gets the e-ticket and any change to the sailing.'">
+                    <div class="grid gap-5 sm:grid-cols-2">
+                        @foreach ([
+                            'name' => ['Name', 'text', 'name'],
+                            'phone' => ['Mobile number', 'tel', 'tel'],
+                            'email' => ['Email', 'email', 'email'],
+                            'address' => ['Address', 'text', 'street-address'],
+                        ] as $field => [$label, $type, $autocomplete])
+                            <label class="form-control w-full {{ $field === 'email' || $field === 'address' ? 'sm:col-span-2' : '' }}">
+                                <span class="label"><span class="label-text">{{ $label }}</span></span>
+                                <input type="{{ $type }}" name="contact-{{ $field }}" required maxlength="255" autocomplete="off" value="{{ old("contact-$field", $contact->$field) }}" class="{{ $input("contact-$field") }}" @error("contact-$field") aria-invalid="true" @enderror>
+                                @error("contact-$field") <span class="mt-1.5 text-sm font-medium text-error">{{ $message }}</span> @enderror
                             </label>
                         @endforeach
                     </div>
-                    @error('booking-status') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                </fieldset>
-            </section>
+                </x-bo.panel>
 
-            <section class="{{ $section }}">
-                <div>
-                    <h2 class="font-display text-lg font-semibold">Sailing</h2>
-                    <p class="text-sm text-base-content/60">Moving the booking to another sailing releases its seats and adds the ₱ {{ number_format((float) $fee->rebooking_fee, 2) }} rebooking fee.</p>
-                </div>
-                <label class="form-control w-full sm:max-w-md">
-                    <div class="label"><span class="label-text">Sailing on this route</span></div>
-                    <select id="schedule" name="schedule" @class(['select w-full', 'select-error' => $errors->has('schedule')])>
-                        @foreach ($schedules->sortBy('departure_date') as $schedule)
-                            <option value="{{ $schedule->id }}" @selected(old('schedule', $booking->schedule->id) == $schedule->id)>
-                                {{ \Carbon\Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time)->format('M j, Y · g:i A') . ' - ' . $schedule->ferries->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                    @error('schedule') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                </label>
-            </section>
-
-            <section class="{{ $section }}">
-                <div>
-                    <h2 class="font-display text-lg font-semibold">Contact person</h2>
-                    <p class="text-sm text-base-content/60">Who gets the e-ticket and any change to the sailing.</p>
-                </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Name</span></div>
-                        <input type="text" name="contact-name" id="contact-name" required value="{{ old('contact-name', $booking->contactPerson->name) }}" @class(['input w-full capitalize', 'input-error' => $errors->has('contact-name')])>
-                        @error('contact-name') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Email</span></div>
-                        <input type="email" name="contact-email" id="contact-email" required value="{{ old('contact-email', $booking->contactPerson->email) }}" @class(['input w-full', 'input-error' => $errors->has('contact-email')])>
-                        @error('contact-email') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Phone</span></div>
-                        <input type="text" inputmode="numeric" name="contact-phone" id="contact-phone" placeholder="09123456789" required value="{{ old('contact-phone', $booking->contactPerson->phone) }}" @class(['input w-full', 'input-error' => $errors->has('contact-phone')])>
-                        @error('contact-phone') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Address</span></div>
-                        <input type="text" name="contact-address" id="contact-address" required value="{{ old('contact-address', $booking->contactPerson->address) }}" @class(['input w-full capitalize', 'input-error' => $errors->has('contact-address')])>
-                        @error('contact-address') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </label>
-                </div>
-            </section>
-
-            <section class="{{ $section }}">
-                <div>
-                    <h2 class="font-display text-lg font-semibold">Payment</h2>
-                    <p class="text-sm text-base-content/60">The amount is set by the fares and fees; it cannot be typed in.</p>
-                    @if ($payment->payment_status == 'Paid' && $payment->paymongo_id)
-                        <p class="mt-2 text-sm text-base-content/60">Online payment reference <strong class="break-all font-semibold text-base-content">{{ $payment->paymongo_id }}</strong></p>
+                <x-bo.panel title="Payment" :hint="$roundTrip ? 'One payment covers both trips.' : null">
+                    <p class="font-display text-4xl font-extrabold tracking-tight tabular-nums">{{ $money($payment->payment_amount) }}</p>
+                    @if ($refunded)
+                        <p class="mt-2 text-base-content/70">{{ $payment->payment_status === 'Refunded' ? 'This money was given back.' : 'This money is waiting to be given back.' }} To travel after all, the customer needs a new booking.</p>
+                    @elseif ($online)
+                        <p class="mt-2 text-base-content/70">
+                            Paid online with {{ \App\Livewire\PaymentsTable::methodLabel($payment->payment_method) }}{{ $payment->payment_date ? ' on ' . \Carbon\Carbon::parse($payment->payment_date)->format('M j, Y') : '' }}.
+                            The gateway holds this record, so its method and date stay as they are.
+                        </p>
+                        <p class="mt-2 break-all font-mono text-sm">{{ $payment->paymongo_id }}</p>
+                    @elseif ($paid && ! $mayRefund)
+                        <p class="mt-2 text-base-content/70">{{ \App\Livewire\PaymentsTable::methodLabel($payment->payment_method) }}. Only a supervisor can correct a recorded payment or cancel a paid booking.</p>
+                    @elseif ($booking->status === 'Pending')
+                        <p class="mt-2 text-base-content/70">Not paid yet. {{ $booking->heldUntil()->isFuture() ? 'Its places are held until ' . $booking->heldUntil()->format('D, M j, g:i A') . '.' : 'Its hold has ended.' }}</p>
+                        @if ($mayCollect)
+                            <a href="{{ route('admin.record.payment', ['collect' => $booking->reference_number]) }}" class="btn btn-primary mt-5">Take payment</a>
+                        @endif
+                    @elseif ($cancelled)
+                        <p class="mt-2 text-base-content/70">Cancelled before it was paid.</p>
                     @endif
-                </div>
-                <div class="grid gap-4 sm:grid-cols-2">
-                    <fieldset class="sm:col-span-2">
-                        <legend class="label"><span class="label-text">Paid with</span></legend>
-                        <div class="flex flex-wrap gap-2">
-                            @foreach (\App\Livewire\PaymentsTable::METHODS as $stored => $label)
-                                <label>
-                                    <input type="radio" name="payment-method" value="{{ strtolower($stored) }}" class="peer sr-only" @checked($method === strtolower($stored))>
-                                    <span class="{{ $chip }}">{{ $label }}</span>
-                                </label>
-                            @endforeach
+
+                    @if ($mayCorrect)
+                        <div class="mt-5 space-y-5">
+                            @if ($booking->status === 'Paid')
+                                <x-bo.segmented name="booking-status" label="Status" value="Paid" :options="['Paid' => 'Paid', 'Pending' => 'Not paid']" hint="Not paid is for money recorded by mistake. It frees the seats, and the booking is cancelled when its hold has ended." />
+                            @endif
+                            <x-bo.select name="payment-method" label="Paid with" required :value="strtolower($payment->payment_method)"
+                                :options="collect(\App\Livewire\PaymentsTable::METHODS)->mapWithKeys(fn ($label, $stored) => [strtolower($stored) => $label])->all()" />
+                            <x-bo.date name="payment-date" label="Payment date" :value="$payment->payment_date" :max="now('Asia/Manila')" />
                         </div>
-                        @error('payment-method') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </fieldset>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Amount (₱)</span></div>
-                        <input type="number" name="payment-amount" id="payment-amount" class="input w-full !bg-base-200 tabular-nums" value="{{ old('payment-amount', $payment->payment_amount) }}" readonly>
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Payment date</span></div>
-                        <input type="date" name="payment-date" id="payment-date" required value="{{ old('payment-date', $payment->payment_date ? \Carbon\Carbon::parse($payment->payment_date)->format('Y-m-d') : '') }}" @class(['input w-full', 'input-error' => $errors->has('payment-date')])>
-                        @error('payment-date') <p class="mt-1.5 text-sm text-error">{{ $message }}</p> @enderror
-                    </label>
+                    @endif
+                </x-bo.panel>
+
+                @unless ($cancelled || $refunded)
+                    <x-bo.panel title="Sailing" class="lg:col-span-2 2xl:col-span-1"
+                        :hint="'Moving frees the chosen seats' . ($rebooking > 0 ? ' and adds the ' . $money($rebooking) . ' rebooking fee.' : '.')">
+                        @if ($rebooking > 0 && ! $mayCollect)
+                            <p class="text-base-content/70">Your role cannot charge the fee. Ask a ticketing agent or a supervisor to move this booking.</p>
+                        @elseif ($schedules->isEmpty())
+                            <p class="text-base-content/70">No other sailing of {{ $sailing->ferries->name }} on this route has room for this party.</p>
+                        @else
+                            <x-bo.select name="schedule" label="Sails on" required :value="$sailing->id" x-model="sailing"
+                                hint="Only sailings of the same vessel and route with room for this party."
+                                :options="[$sailing->id => ['label' => $departs->format('D, M j, g:i A'), 'hint' => 'Now on this one']]
+                                    + $schedules->mapWithKeys(fn ($option) => [$option->id => [
+                                        'label' => $option->departsAt()->format('D, M j, g:i A'),
+                                        'hint' => collect($seatsLeft[$option->id])->only($booking->passengers->pluck('accommodation')->unique()->all())->map(fn ($free, $class) => $free . ' ' . $class)->implode(', ') . ' seats free',
+                                    ]])->all()" />
+                            @if ($rebooking > 0)
+                                <p x-show="String(sailing) !== '{{ $sailing->id }}'" x-cloak class="mt-4 font-semibold">New total {{ $money($payment->payment_amount + $rebooking) }}. Collect {{ $money($rebooking) }} for the move.</p>
+                            @endif
+                        @endif
+                    </x-bo.panel>
+                @endunless
+            </div>
+
+            <div class="flex flex-wrap items-center justify-end gap-3 pr-1">
+                @if ($mayCancel)
+                    <button type="button" class="btn btn-outline btn-error mr-auto" onclick="document.getElementById('cancel-booking').showModal()">Cancel booking</button>
+                @endif
+                <button type="submit" class="btn btn-primary" :disabled="sending">
+                    <span x-show="sending" x-cloak class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+                    Save changes
+                </button>
+            </div>
+        </form>
+
+        @if ($mayCancel)
+            <x-bo.dialog id="cancel-booking" title="Cancel this booking?">
+                <p class="text-base-content/70">
+                    {{ $roundTrip ? 'Both trips are cancelled, because one payment covers them.' : 'The trip is cancelled.' }}
+                    The seats and deck space go back on sale at once, and may be gone if you change your mind.
+                    @if ($paid) The {{ $money($payment->payment_amount) }} the customer paid goes on the list of refunds to make. @endif
+                </p>
+                <div class="mt-6 flex flex-wrap justify-end gap-3">
+                    <form method="dialog"><button class="btn btn-outline">Keep booking</button></form>
+                    <form method="POST" action="{{ route('admin.booking.edit-process', ['booking' => $booking->id]) }}">
+                        @csrf
+                        <input type="hidden" name="booking-status" value="Canceled">
+                        <button type="submit" class="btn btn-outline btn-error">Cancel booking</button>
+                    </form>
                 </div>
-            </section>
-        </div>
-
-        <div class="sticky bottom-4 z-10 flex flex-wrap items-center justify-end gap-2 rounded-2xl border border-base-300 bg-base-100 px-4 py-3 shadow-sm">
-            <a href="{{ route($scope . '.booking') }}" class="btn btn-ghost">Cancel</a>
-            <button type="submit" class="btn btn-primary">Update booking</button>
-        </div>
-    </form>
-
-    <script>
-        // Preview of the rebooking fee: added while another schedule is selected, removed when the original is picked again.
-        // The server applies the fee itself when the booking is saved.
-        $(function () {
-            var originalScheduleId = $('#schedule').val();
-            var fee = {{ (float) $fee->rebooking_fee }};
-            var adjustmentMade = false;
-
-            $('#schedule').on('change', function () {
-                var amount = parseFloat($('#payment-amount').val()) || 0;
-                var changed = $(this).val() !== originalScheduleId;
-
-                if (changed && !adjustmentMade) {
-                    amount += fee;
-                    adjustmentMade = true;
-                } else if (!changed && adjustmentMade) {
-                    amount -= fee;
-                    adjustmentMade = false;
-                }
-
-                $('#payment-amount').val(amount.toFixed(2));
-            });
-        });
-    </script>
+            </x-bo.dialog>
+        @endif
+    @endif
 
 @include('admin.partials.footer')

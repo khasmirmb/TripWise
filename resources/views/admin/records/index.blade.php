@@ -1,6 +1,6 @@
-{{-- Records (payments, passengers, contact persons) for both roles. $scope: 'admin' | 'staff', $table: Livewire component name --}}
-@include($scope . '.partials.header')
+{{-- Records: payments, passengers and contacts. $table: the Livewire component name --}}
+@include('admin.partials.header')
 
-    @livewire($table, ['scope' => $scope])
+    @livewire($table)
 
-@include($scope . '.partials.footer')
+@include('admin.partials.footer')
