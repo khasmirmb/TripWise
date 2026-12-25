@@ -1,293 +1,89 @@
+{{-- Settings: one page per tab. The tabs of config/site.php are drawn by fields.blade.php, the others by a file in tabs/ --}}
 @include('admin.partials.header')
 
-    @php
-        $logoPath = public_path('logo/tripwise.png');
-        // The logo keeps its filename, so version it or the browser shows the old one after an upload
-        $logoUrl = asset('logo/tripwise.png') . '?v=' . (file_exists($logoPath) ? filemtime($logoPath) : 0);
-    @endphp
+@php
+    $focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+    $card = 'rounded-3xl border border-base-300 bg-base-100 p-5 sm:p-8';
+    $field = 'mb-1.5 block text-sm font-semibold';
+    $peso = fn ($amount) => '₱ ' . number_format($amount, 2);
 
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <h1 class="font-display text-2xl font-bold">Settings</h1>
+    $logoUrl = \App\Models\Setting::logoUrl();
+
+    $rebooking = (float) $fee->rebooking_fee;
+    $charges = config('services.payment.fees');
+    $methods = ['gcash' => 'GCash', 'paymaya' => 'Maya', 'grab_pay' => 'GrabPay', 'card' => 'Card'];
+    $links = collect(\App\Models\Social::NETWORKS)->mapWithKeys(fn ($name) => [$name => $socials[$name] ?? '']);
+
+    $site = config('site.tabs');
+    $tabs = $site + array_filter([
+        'social' => ['label' => 'Social links', 'about' => 'The icons in the footer and on the contact page. Leave one empty to take it off the site.'],
+        'fees' => ['label' => 'Fees', 'about' => 'What it costs a customer to move a paid booking to another sailing.'],
+        'rates' => $cargoRates ? ['label' => 'Vehicle and cargo rates', 'about' => 'Price per trip. Switch one off to stop offering it; bookings already made keep their price.'] : null,
+        'classes' => ['label' => 'Accommodation classes', 'about' => 'The classes a ferry can have a fare for. Renaming one also renames it on its fares, seats and tickets.'],
+    ]);
+
+    $groups = [
+        'Website' => ['brand', 'home', 'photos', 'contact', 'notice', 'social'],
+        'Selling' => ['booking', 'terminal', 'payments', 'discounts', 'fees', 'rates', 'classes'],
+    ];
+    // A tab added to config/site.php shows up without being named here
+    array_push($groups['Website'], ...array_diff(array_keys($tabs), ...array_values($groups)));
+
+    $tab = isset($tabs[$tab]) ? $tab : 'brand';
+@endphp
+
+<x-bo.page title="Settings" lede="How the public site looks, and how tickets are sold." />
+
+<div class="grid items-start gap-6 lg:grid-cols-[13rem_minmax(0,1fr)] xl:grid-cols-[15rem_minmax(0,1fr)] xl:gap-10"
+    x-data="{ dirty: false }" x-on:beforeunload.window="if (dirty) $event.preventDefault()">
+
+    {{-- Phones pick the page from a list; from 1024px the menu stays beside it --}}
+    <div class="lg:hidden">
+        <x-bo.select name="settings_page" label="Settings page" :value="$tab" required
+            :options="collect($groups)->flatMap(fn ($keys, $group) => collect($keys)->filter(fn ($key) => isset($tabs[$key]))->mapWithKeys(fn ($key) => [$key => ['label' => $tabs[$key]['label'], 'hint' => $group]]))->all()"
+            x-on:change="if ($event.target.value) location = '{{ route('admin.settings') }}/' + $event.target.value" />
     </div>
-
-    @include('admin.components.flash')
-    {{-- Accommodation forms live in dialogs that are closed after the redirect, so their errors show here --}}
-    @if ($errors->has('name') || $errors->has('id'))
-        <div role="alert" class="alert alert-error">
-            <span>Accommodation not saved: {{ $errors->first('name') ?: $errors->first('id') }}</span>
-        </div>
-    @endif
-
-    @if ($errors->cargoRate->any())
-        <div role="alert" class="alert alert-error">
-            <span>Rate not saved: {{ $errors->cargoRate->first() }}</span>
-        </div>
-    @endif
-
-    <div class="grid gap-6 xl:grid-cols-3">
-        <div class="space-y-6">
-            <section class="card bg-base-100 border border-base-300">
-                <form action="{{ route('admin.update.logo') }}" method="POST" enctype="multipart/form-data" class="card-body gap-4">
-                    @csrf
-                    <h2 class="card-title">Website logo</h2>
-                    <img class="size-28 rounded-lg border border-base-300 bg-base-200 object-contain" src="{{ $logoUrl }}" alt="Current website logo" id="logo-preview">
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">New logo</span></div>
-                        <input type="file" name="picture-upload" accept="image/png" required class="file-input file-input-bordered w-full @error('picture-upload') file-input-error @enderror"
-                            onchange="if (this.files[0]) document.getElementById('logo-preview').src = URL.createObjectURL(this.files[0])" />
-                        <div class="label"><span class="label-text-alt text-base-content/70">PNG only, up to 2 MB.</span></div>
-                        @error('picture-upload') <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                    </label>
-                    <div class="card-actions">
-                        <button type="submit" class="btn btn-primary">Save logo</button>
-                    </div>
-                </form>
-            </section>
-
-            <section class="card bg-base-100 border border-base-300">
-                <form action="{{ route('admin.update.fee') }}" method="POST" class="card-body gap-4">
-                    @csrf
-                    <h2 class="card-title">Rebooking fee</h2>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Fee per rebooking (₱)</span></div>
-                        <input type="number" name="rebooking_fee" min="0" max="999999.99" step="0.01" required placeholder="0.00"
-                            value="{{ old('rebooking_fee', $fee->rebooking_fee) }}" class="input input-bordered w-full @error('rebooking_fee') input-error @enderror" />
-                        <div class="label"><span class="label-text-alt text-base-content/70">Charged when a passenger moves a booking to another trip.</span></div>
-                        @error('rebooking_fee') <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                    </label>
-                    <div class="card-actions">
-                        <button type="submit" class="btn btn-primary">Save fee</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-
-        <div class="space-y-6 xl:col-span-2">
-            <section class="card bg-base-100 border border-base-300">
-                <form action="{{ route('admin.socials.update') }}" method="POST" class="card-body gap-4">
-                    @csrf
-                    <div>
-                        <h2 class="card-title">Social links</h2>
-                        <p class="text-sm text-base-content/70">Shown in the public site footer. Each link must be a full http(s) address.</p>
-                    </div>
-                    <div class="grid gap-4 sm:grid-cols-2">
-                        @foreach ($socials as $name => $url)
-                            <label class="form-control w-full">
-                                <div class="label"><span class="label-text">{{ ucfirst($name) }}</span></div>
-                                <input type="url" name="{{ $name }}" value="{{ old($name, $url) }}" required maxlength="255" placeholder="https://"
-                                    class="input input-bordered w-full @error($name) input-error @enderror" />
-                                @error($name) <p class="text-error text-sm mt-1">{{ $message }}</p> @enderror
-                            </label>
-                        @endforeach
-                    </div>
-                    <div class="card-actions">
-                        <button type="submit" class="btn btn-primary">Save links</button>
-                    </div>
-                </form>
-            </section>
-
-            <section class="card bg-base-100 border border-base-300">
-                <div class="card-body gap-4">
-                    <div class="flex flex-wrap items-center justify-between gap-3">
-                        <div>
-                            <h2 class="card-title">Accommodations</h2>
-                            <p class="text-sm text-base-content/70">Seat classes offered when setting ferry fares.</p>
-                        </div>
-                        <button type="button" class="btn btn-primary btn-sm" onclick="add_accommodation.showModal()">
-                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                            Add new
-                        </button>
-                    </div>
-                    <div class="overflow-x-auto">
-                        <table class="table">
-                            <thead>
-                                <tr>
-                                    <th scope="col">Name</th>
-                                    <th scope="col" class="text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                @forelse ($accommodations->sortBy('acc_type') as $accommodation)
-                                    <tr>
-                                        <th scope="row" class="font-medium">{{ $accommodation->acc_type }}</th>
-                                        <td>
-                                            <div class="flex justify-end gap-2">
-                                                <button type="button" class="btn btn-sm btn-outline" onclick="edit_accommodation_{{ $accommodation->id }}.showModal()">Edit</button>
-                                                <button type="button" class="btn btn-sm btn-error btn-outline" onclick="delete_accommodation_{{ $accommodation->id }}.showModal()">Delete</button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                @empty
-                                    <tr>
-                                        <td colspan="2" class="py-10 text-center text-base-content/70">No accommodations yet.</td>
-                                    </tr>
-                                @endforelse
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </section>
-
-            @if ($cargoRates)
-                <section class="card bg-base-100 border border-base-300">
-                    <div class="card-body gap-4">
-                        <div class="flex flex-wrap items-center justify-between gap-3">
-                            <div>
-                                <h2 class="card-title">Vehicle and cargo rates</h2>
-                                <p class="text-sm text-base-content/70">What customers can bring on a sailing and its price per trip. Switch a rate off to stop offering it; past bookings keep their price.</p>
-                            </div>
-                            <button type="button" class="btn btn-primary btn-sm" onclick="add_cargo_rate.showModal()">
-                                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
-                                Add new
-                            </button>
-                        </div>
-                        <div class="overflow-x-auto">
-                            <table class="table">
-                                <thead>
-                                    <tr>
-                                        <th scope="col">Name</th>
-                                        <th scope="col">Type</th>
-                                        <th scope="col">Price per trip</th>
-                                        <th scope="col">Status</th>
-                                        <th scope="col" class="text-right">Actions</th>
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    @forelse ($cargoRates as $rate)
-                                        <tr>
-                                            <th scope="row" class="font-medium">{{ $rate->name }}</th>
-                                            <td>{{ ucfirst($rate->category) }}</td>
-                                            <td class="whitespace-nowrap">₱ {{ number_format($rate->price, 2) }}</td>
-                                            <td><span class="badge {{ $rate->is_active ? 'badge-success' : 'badge-ghost' }}">{{ $rate->is_active ? 'Offered' : 'Off' }}</span></td>
-                                            <td class="text-right">
-                                                <button type="button" class="btn btn-sm btn-outline" onclick="edit_cargo_rate_{{ $rate->id }}.showModal()">Edit</button>
-                                            </td>
-                                        </tr>
-                                    @empty
-                                        <tr>
-                                            <td colspan="5" class="py-10 text-center text-base-content/70">No rates yet. Customers cannot add vehicles or cargo until one is added.</td>
-                                        </tr>
-                                    @endforelse
-                                </tbody>
-                            </table>
-                        </div>
-                    </div>
-                </section>
-            @endif
-        </div>
-    </div>
-
-    @if ($cargoRates)
-        <dialog id="add_cargo_rate" class="modal">
-            <div class="modal-box border border-base-300">
-                <h2 class="text-lg font-bold">Add vehicle or cargo rate</h2>
-                <form action="{{ route('admin.cargo-rate.add') }}" method="POST" class="mt-4 space-y-4">
-                    @csrf
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Type</span></div>
-                        <select name="category" required class="select select-bordered w-full">
-                            <option value="vehicle">Vehicle</option>
-                            <option value="cargo">Cargo</option>
-                        </select>
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Name</span></div>
-                        <input type="text" name="name" required maxlength="255" placeholder="e.g. Motorcycle" class="input input-bordered w-full" />
-                    </label>
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Price per trip (₱)</span></div>
-                        <input type="number" name="price" required min="0" max="99999999.99" step="0.01" placeholder="0.00" class="input input-bordered w-full" />
-                    </label>
-                    <div class="modal-action">
-                        <button type="button" class="btn btn-ghost" onclick="add_cargo_rate.close()">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Add rate</button>
-                    </div>
-                </form>
+    <nav aria-label="Settings pages" class="sticky top-24 hidden max-h-[calc(100dvh-7rem)] space-y-4 overflow-y-auto pb-2 pr-2 lg:block">
+        @foreach ($groups as $group => $keys)
+            <div>
+                <h2 class="px-4 font-display text-lg font-bold" id="settings-{{ Str::slug($group) }}">{{ $group }}</h2>
+                <ul class="mt-1 space-y-1" aria-labelledby="settings-{{ Str::slug($group) }}">
+                    @foreach ($keys as $key)
+                        @continue(! isset($tabs[$key]))
+                        <li>
+                            <a href="{{ route('admin.settings', $key) }}" @if ($key === $tab) aria-current="page" @endif
+                                @class([
+                                    'flex min-h-11 flex-col justify-center rounded-2xl border-2 px-4 py-1.5 leading-snug transition duration-150 ease-out active:scale-[.98] motion-reduce:transition-none ' . $focus,
+                                    'border-base-content bg-base-100 font-bold [box-shadow:4px_4px_0_0_oklch(var(--bc))]' => $key === $tab,
+                                    'border-transparent font-medium text-base-content/75 hover:translate-x-1 hover:bg-base-content/10 hover:text-base-content' => $key !== $tab,
+                                ])>
+                                {{ $tabs[$key]['label'] }}
+                                @if ($key === $tab)
+                                    <span class="block text-sm font-medium text-base-content/70" x-show="dirty" x-cloak>Not saved yet</span>
+                                @endif
+                            </a>
+                        </li>
+                    @endforeach
+                </ul>
             </div>
-            <form method="dialog" class="modal-backdrop"><button>close</button></form>
-        </dialog>
-
-        @foreach ($cargoRates as $rate)
-            <dialog id="edit_cargo_rate_{{ $rate->id }}" class="modal">
-                <div class="modal-box border border-base-300">
-                    <h2 class="text-lg font-bold">Edit rate</h2>
-                    <form action="{{ route('admin.cargo-rate.edit') }}" method="POST" class="mt-4 space-y-4">
-                        @csrf
-                        <input type="hidden" name="id" value="{{ $rate->id }}">
-                        <label class="form-control w-full">
-                            <div class="label"><span class="label-text">Name</span></div>
-                            <input type="text" name="name" value="{{ $rate->name }}" required maxlength="255" class="input input-bordered w-full" />
-                        </label>
-                        <label class="form-control w-full">
-                            <div class="label"><span class="label-text">Price per trip (₱)</span></div>
-                            <input type="number" name="price" value="{{ $rate->price }}" required min="0" max="99999999.99" step="0.01" class="input input-bordered w-full" />
-                        </label>
-                        <label class="label cursor-pointer justify-start gap-3">
-                            <input type="checkbox" name="is_active" value="1" class="toggle toggle-primary" @checked($rate->is_active) />
-                            <span class="label-text">Offered to customers</span>
-                        </label>
-                        <div class="modal-action">
-                            <button type="button" class="btn btn-ghost" onclick="edit_cargo_rate_{{ $rate->id }}.close()">Cancel</button>
-                            <button type="submit" class="btn btn-primary">Save changes</button>
-                        </div>
-                    </form>
-                </div>
-                <form method="dialog" class="modal-backdrop"><button>close</button></form>
-            </dialog>
         @endforeach
-    @endif
+    </nav>
 
-    <dialog id="add_accommodation" class="modal">
-        <div class="modal-box border border-base-300">
-            <h2 class="text-lg font-bold">Add accommodation</h2>
-            <form action="{{ route('admin.accommodation.add') }}" method="POST" class="mt-4 space-y-4">
-                @csrf
-                <label class="form-control w-full">
-                    <div class="label"><span class="label-text">Name</span></div>
-                    <input type="text" name="name" required maxlength="255" placeholder="e.g. Economy" class="input input-bordered w-full" />
-                </label>
-                <div class="modal-action">
-                    <button type="button" class="btn btn-ghost" onclick="add_accommodation.close()">Cancel</button>
-                    <button type="submit" class="btn btn-primary">Add accommodation</button>
-                </div>
-            </form>
+    <div class="min-w-0 space-y-6">
+        <div>
+            <h2 class="font-display text-3xl font-extrabold tracking-tight">{{ $tabs[$tab]['label'] }}</h2>
+            <p class="mt-1 max-w-2xl text-base-content/70">{{ $tabs[$tab]['about'] }}</p>
         </div>
-        <form method="dialog" class="modal-backdrop"><button>close</button></form>
-    </dialog>
 
-    @foreach ($accommodations as $accommodation)
-        <dialog id="edit_accommodation_{{ $accommodation->id }}" class="modal">
-            <div class="modal-box border border-base-300">
-                <h2 class="text-lg font-bold">Edit accommodation</h2>
-                <form action="{{ route('admin.accommodation.edit') }}" method="POST" class="mt-4 space-y-4">
-                    @csrf
-                    <input type="hidden" name="id" value="{{ $accommodation->id }}">
-                    <label class="form-control w-full">
-                        <div class="label"><span class="label-text">Name</span></div>
-                        <input type="text" name="name" value="{{ $accommodation->acc_type }}" required maxlength="255" class="input input-bordered w-full" />
-                    </label>
-                    <div class="modal-action">
-                        <button type="button" class="btn btn-ghost" onclick="edit_accommodation_{{ $accommodation->id }}.close()">Cancel</button>
-                        <button type="submit" class="btn btn-primary">Save changes</button>
-                    </div>
-                </form>
-            </div>
-            <form method="dialog" class="modal-backdrop"><button>close</button></form>
-        </dialog>
+        @include('admin.components.flash')
 
-        <dialog id="delete_accommodation_{{ $accommodation->id }}" class="modal">
-            <div class="modal-box border border-base-300">
-                <h2 class="text-lg font-bold">Delete accommodation</h2>
-                <p class="mt-2 text-base-content/70">Delete <span class="font-semibold text-base-content">{{ $accommodation->acc_type }}</span>? This cannot be undone.</p>
-                <form method="POST" action="{{ route('admin.accommodation.delete', $accommodation->id) }}" class="modal-action">
-                    @csrf
-                    @method('DELETE')
-                    <button type="button" class="btn btn-ghost" onclick="delete_accommodation_{{ $accommodation->id }}.close()">Cancel</button>
-                    <button type="submit" class="btn btn-error">Delete</button>
-                </form>
-            </div>
-            <form method="dialog" class="modal-backdrop"><button>close</button></form>
-        </dialog>
-    @endforeach
+        @if (isset($site[$tab]))
+            @include('admin.settings.fields', ['fields' => $site[$tab]['fields']])
+            @includeWhen($tab === 'brand', 'admin.settings.tabs.logo')
+        @else
+            @include("admin.settings.tabs.$tab")
+        @endif
+    </div>
+</div>
 
 @include('admin.partials.footer')

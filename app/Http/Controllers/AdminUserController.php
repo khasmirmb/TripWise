@@ -5,166 +5,173 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
+/** Accounts and roles. Every route here is behind can:users. */
 class AdminUserController extends Controller
 {
     public function addUserForm()
     {
-        return view('admin.users.crud.form', ['user' => null]);
+        return view('admin.users.crud.form', ['account' => null, 'pages' => $this->pages()]);
     }
 
     public function createUser(Request $request)
     {
-        $validate = $request->validate([
-            'firstname' => 'required|string|max:255',
-            'middlename' => 'nullable|string|max:255',
-            'lastname' => 'required|string|max:255',
-            'email' => 'required|email|unique:users|max:255',
-            'phone' => 'nullable|regex:/^09\d{9}$/',
-            'password' => 'required|min:8|confirmed',
-            'type' => 'required|in:0,1',
-            'address' => 'nullable|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
-        ]);
+        $user = $this->save($request, new User());
 
-        if ($validate) {
-            // If the validation succeeds, create a new user
-            $user = new User();
-            $user->firstname = ucwords($request->input('firstname'));
-            $user->middlename = ucwords($request->input('middlename'));
-            $user->lastname = ucwords($request->input('lastname'));
-            $user->email = $request->input('email');
-            $user->phone_number = $request->input('phone');
-            $user->password = Hash::make($request->input('password')); // Assuming you're using Hash for password hashing
-            $user->type = $request->input('type');
-            $user->address = $request->input('address');
-    
-            // Handle image upload if provided
-            if ($request->hasFile('image')) {
-                $image = $request->file('image');
-                // Extension from the file content: a client filename ending in .php would be executable under public/
-                $imageName = Str::slug($request->input('firstname') . '_' . $request->input('lastname'), '_') . "_" . time() . '.' . $image->extension();
-                $image->move(public_path('profile'), $imageName);
-                $user->image = $imageName;
-            }
-    
-            $user->save(); // Save the user to the database
-    
-            // Redirect or return a response indicating success
-            if ($user->type == 'staff') {
-                return redirect()->route('admin.staff')->with('success', 'User created successfully');
-            } else {
-                return redirect()->route('admin.admin')->with('success', 'User created successfully');
-            }
-
-        } else {
-            // Validation failed, return to the form with errors
-            return redirect()->back()->withInput()->withErrors($request->validated());
-        }
-
+        return redirect()->route('admin.user')->with('success', "$user->firstname $user->lastname can now sign in as {$user->role()['label']}.");
     }
-    // Edit User Form
-    public function editUserForm($user)
+
+    public function editUserForm(User $user)
     {
-        $user = User::find($user);
-
-        if (!$user) {
-            return redirect()->back()->with('error', 'User not found.');
-        }
-
-        // Pass the user data to the view for editing
-        return view('admin.users.crud.form', compact('user'));
+        return view('admin.users.crud.form', ['account' => $user, 'pages' => $this->pages()]);
     }
-    // Edit User Process
-    public function updateUser(Request $request, $user, $type)
+
+    /** Address of every back-office page => the roles (users.type) its own `can:` middleware lets in. */
+    private function pages(): array
     {
-        $validatedData = $request->validate([
-            'firstname' => 'required|string|max:255',
-            'middlename' => 'nullable|string|max:255',
-            'lastname' => 'required|string|max:255',
-            'email' => 'required|email|max:255|unique:users,email,' . (int) $user,
-            'phone' => 'nullable|string|max:255',
-            'password' => 'nullable|string|min:8|confirmed',
-            'address' => 'nullable|string|max:255',
-            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
-        ]);
+        $pages = [];
 
-        if ($validatedData) {
-
-            // Find the user by ID
-            $user = User::findOrFail($user);
-
-            $user->firstname = ucwords($request->input('firstname'));
-            $user->middlename = ucwords($request->input('middlename'));
-            $user->lastname = ucwords($request->input('lastname'));
-            $user->email = $request->input('email');
-            $user->phone_number = $request->input('phone');
-            $user->address = $request->input('address');
-
-            // Update the password if it's provided
-            if ($request->filled('password')) {
-                $user->password = Hash::make($request->password);
+        foreach (Route::getRoutes() as $route) {
+            // A page with a required {parameter} is never a menu entry; an optional {parameter?} may be
+            if (! Str::startsWith((string) $route->getName(), 'admin.') || ! in_array('GET', $route->methods()) || preg_match('/\{[^?}]+\}/', $route->uri())) {
+                continue;
             }
 
-            // Handle image upload (if an image is provided)
-            if ($request->hasFile('image')) {
-                $image = $request->file('image');
-                $imageName = Str::slug($request->input('firstname') . '_' . $request->input('lastname'), '_') . "_" . time().'.'.$image->extension();
-                $image->move(public_path('profile'), $imageName);
-            
-                // Delete the old image if it exists
-                if ($user->image) {
-                    $existingImagePath = public_path('profile') . '/' . $user->image;
-                    if (file_exists($existingImagePath)) {
-                        unlink($existingImagePath);
-                    }
-                }
+            $abilities = collect($route->gatherMiddleware())->filter(fn ($name) => is_string($name) && Str::startsWith($name, 'can:'))
+                ->map(fn ($name) => Str::after($name, 'can:'));
 
-                $user->image = $imageName; // Store the image file name
-            }
-
-            $user->save(); // Save the user to the database
-    
-            // Redirect or return a response indicating success
-            if ($type == 'staff') {
-                return redirect()->route('admin.staff')->with('success', 'User updated successfully');
-            } else {
-                return redirect()->route('admin.admin')->with('success', 'User updated successfully');
-            }
-
-        } else {
-            // Validation failed, return to the form with errors
-            return redirect()->back()->withInput()->withErrors($request->validated());
+            $pages[route($route->getName())] = collect(array_keys(User::ROLES))
+                ->filter(fn ($type) => Gate::forUser((new User())->forceFill(['type' => $type]))->check($abilities))
+                ->values()->all();
         }
+
+        return $pages;
+    }
+
+    public function updateUser(Request $request, User $user)
+    {
+        $user = $this->save($request, $user);
+
+        return redirect()->route('admin.user')->with('success', "Changes to $user->firstname $user->lastname saved.");
     }
 
     public function deleteUser(User $user)
     {
-        // Check if the user is the currently authenticated admin user
-        if (Auth::user()->id === $user->id) {
-            return back()->with('error', 'You cannot delete your own account while signed in.');
+        if (Auth::id() === $user->id) {
+            return back()->with('error', 'You cannot delete your own account.');
         }
 
-        // Never leave the back office without an admin (users.type: 1 = admin)
-        if ($user->type === 'admin' && User::where('type', 1)->count() <= 1) {
-            return back()->with('error', 'The last admin account cannot be deleted.');
-        }
-
-        // Delete the user's image if it exists
-        if ($user->image) {
-            $imagePath = public_path('profile') . '/' . $user->image;
-            
-            if (file_exists($imagePath)) {
-                unlink($imagePath); // Delete the image file
+        $deleted = DB::transaction(function () use ($user) {
+            if ($this->isLastAdministrator($user)) {
+                return false;
             }
+
+            return $user->delete();
+        });
+
+        if (! $deleted) {
+            return back()->with('error', 'The last administrator cannot be deleted.');
         }
 
-        // Delete the user
-        $user->delete();
+        $this->deletePhoto($user->image);
 
-        // Redirect to a success page or return a success message
-        return back()->with('success', 'User deleted successfully.');
+        return redirect()->route('admin.user')->with('success', "The account of $user->firstname $user->lastname was deleted.");
+    }
+
+    /** One set of rules for a new account and for an existing one. */
+    private function save(Request $request, User $user): User
+    {
+        if (is_string($request->input('email'))) {
+            $request->merge(['email' => Str::lower($request->input('email'))]);
+        }
+
+        $own = Auth::id() === $user->id;
+
+        $data = $request->validate([
+            'type' => [Rule::requiredIf(! $own), 'integer', Rule::in(array_keys(User::ROLES))],
+            'firstname' => 'required|string|max:255',
+            'middlename' => 'nullable|string|max:255',
+            'lastname' => 'required|string|max:255',
+            'email' => ['required', 'string', 'email', 'max:255', Rule::unique('users')->ignore($user)],
+            'phone' => ['nullable', 'string', 'regex:/^09\d{9}$/'],
+            'address' => 'nullable|string|max:255',
+            'password' => [$user->exists ? 'nullable' : 'required', 'string', 'min:8', 'confirmed'],
+            'image' => 'nullable|image|mimes:jpeg,png,jpg|max:5120',
+        ], [
+            'type.required' => 'Choose a role.',
+            'type.in' => 'Choose one of the listed roles.',
+            'phone.regex' => 'Use an 11-digit mobile number that starts with 09.',
+        ]);
+
+        $type = (int) ($data['type'] ?? $user->getRawOriginal('type'));
+
+        if ($own && $type !== (int) $user->getRawOriginal('type')) {
+            throw ValidationException::withMessages(['type' => 'You cannot change your own role. Ask another administrator.']);
+        }
+
+        $oldPhoto = $user->image;
+
+        DB::transaction(function () use ($request, $user, $data, $type) {
+            if ($type !== 1 && $this->isLastAdministrator($user)) {
+                throw ValidationException::withMessages(['type' => 'This is the last administrator. Make someone else an administrator first.']);
+            }
+
+            $user->forceFill([
+                'type' => $type,
+                'firstname' => ucwords($data['firstname']),
+                'middlename' => isset($data['middlename']) ? ucwords($data['middlename']) : null,
+                'lastname' => ucwords($data['lastname']),
+                'email' => $data['email'],
+                'phone_number' => $data['phone'] ?? null,
+                'address' => $data['address'] ?? null,
+            ]);
+
+            if (isset($data['password'])) {
+                $user->password = Hash::make($data['password']);
+                $user->setRememberToken(Str::random(60)); // "Remember me" cookies on other devices stop working
+            }
+
+            if ($photo = $request->file('image')) {
+                // Random name, extension from the content: it cannot be guessed, overwrite another photo or run as a script
+                $user->image = $photo->hashName();
+                $photo->move(public_path('profile'), $user->image);
+            }
+
+            $user->save();
+        });
+
+        if ($user->image !== $oldPhoto) {
+            $this->deletePhoto($oldPhoto);
+        }
+
+        if ($own && isset($data['password'])) {
+            Auth::login($user); // the person who changed it stays signed in here
+        }
+
+        return $user;
+    }
+
+    /** Call inside a transaction: locks the administrators, so two of them cannot remove each other at the same moment. */
+    private function isLastAdministrator(User $user): bool
+    {
+        $administrators = User::where('type', 1)->lockForUpdate()->pluck('id');
+
+        return $administrators->contains($user->id) && $administrators->count() === 1;
+    }
+
+    private function deletePhoto(?string $photo): void
+    {
+        // default.png is the stand-in the sidebar shows for everyone without a photo
+        if ($photo && $photo !== 'default.png') {
+            File::delete(public_path('profile/' . basename($photo)));
+        }
     }
 }
