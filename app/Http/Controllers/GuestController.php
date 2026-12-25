@@ -17,9 +17,12 @@ class GuestController extends Controller
     {
         return view('home', [
             'ports' => Ports::all(),
-            'ferries' => Ferries::with('fares')->get(),
-            // The next ferry to leave, drawn as the ticket in the hero
-            'next' => Schedules::with('ferries.fares')->upcoming()->first(),
+            // A handful, those that sail soon first; /vessels has them all
+            'ferries' => Ferries::with('fares')->withExists(['schedules as sails' => fn ($q) => $q->upcoming()])
+                ->orderByDesc('sails')->orderBy('id')->limit(5)->get(),
+            'fleetSize' => Ferries::count(),
+            // The next ferry that can still be booked, drawn as the ticket in the hero
+            'next' => Schedules::with('ferries.fares')->openOnline()->first(),
             'routes' => $this->routesByFerry(),
         ]);
     }
@@ -69,7 +72,9 @@ class GuestController extends Controller
         $key = 'contact:' . $request->ip();
 
         if (RateLimiter::tooManyAttempts($key, 5)) {
-            return redirect()->back()->withInput()->withErrors(['message' => 'Too many messages sent. Please try again later.']);
+            $minutes = (int) ceil(RateLimiter::availableIn($key) / 60);
+
+            return redirect()->back()->withInput()->withErrors(['message' => "You have sent several messages already. Please try again in $minutes " . Str::plural('minute', $minutes) . '. What you wrote is still here.']);
         }
 
         RateLimiter::hit($key, 600);
@@ -85,14 +90,17 @@ class GuestController extends Controller
         return redirect()->back()->with('success', 'Message sent successfully!');
     }
 
-    public function accommodationIndex()
+    /** Every vessel in the picker, one of them (?ship=id) in full: the page stays the same size whatever the fleet. */
+    public function accommodationIndex(Request $request)
     {
-        $ferries = Ferries::with('fares')->get();
+        $ferries = Ferries::orderBy('id')->get(['id', 'name', 'image']);
+        $chosen = $ferries->firstWhere('id', $request->integer('ship')) ?? $ferries->first();
 
         return view('accommodation.accommodation', [
             'ferries' => $ferries,
+            'ferry' => $chosen ? Ferries::with('fares')->find($chosen->id) : null,
             'routes' => $this->routesByFerry(),
-            'nextSailings' => $ferries->mapWithKeys(fn ($ferry) => [$ferry->id => Schedules::upcoming()->where('ferry_id', $ferry->id)->first()]),
+            'sailing' => $chosen ? Schedules::openOnline()->where('ferry_id', $chosen->id)->first() : null,
         ]);
     }
 

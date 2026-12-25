@@ -7,8 +7,10 @@ use App\Models\Fares;
 use App\Models\Ferries;
 use App\Models\Ports;
 use App\Models\Schedules;
+use App\Models\Setting;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -72,9 +74,14 @@ class TripSearchTest extends TestCase
         $this->sailing(self::ZAM, 'Nowhere Port', '2026-12-26');         // not a port we know
 
         Livewire::test(TripSearch::class)
-            ->assertViewHas('reachable', [])
+            ->assertViewHas('places', fn ($places) => array_map(fn ($place) => array_keys($place['sails']), array_column($places, null, 'name')) === [
+                self::ZAM => [self::ISA, self::LAM],
+                self::ISA => [self::ZAM],
+                self::LAM => [],
+                self::JOLO => [],
+            ])
             ->set('origin', self::ZAM)
-            ->assertViewHas('reachable', [self::ISA, self::LAM])
+            ->assertSet('destination', '')
             ->set('destination', self::JOLO)
             ->assertSet('destination', '')
             ->set('destination', self::LAM)
@@ -88,6 +95,32 @@ class TripSearchTest extends TestCase
             ->set('origin', 'Nowhere Port')
             ->assertSet('origin', '')
             ->assertSet('destination', '');
+    }
+
+    public function test_port_menus_know_the_crossing_time_and_lowest_fare_of_every_route(): void
+    {
+        // Two ferries on one route, an overnight crossing back, and a route whose only sailing is cancelled
+        $this->sailing(self::ZAM, self::ISA, '2026-12-26', '08:00:00', $this->dear);
+        $this->sailing(self::ZAM, self::ISA, '2026-12-27', '08:30:00', $this->cheap);
+        $this->sailing(self::ISA, self::ZAM, '2026-12-26', '18:00:00', $this->dear);
+        $this->sailing(self::ZAM, self::LAM, '2026-12-26');
+        Schedules::where('arrival_port', self::ISA)->update(['arrival_time' => '10:00:00']);
+        Schedules::where('departure_port', self::ISA)->update(['arrival_time' => '02:00:00']);
+        Schedules::where('arrival_port', self::LAM)->update(['schedule_status' => 'Canceled']);
+
+        $search = Livewire::test(TripSearch::class)->assertViewHas('places', [
+            ['name' => self::ZAM, 'city' => 'Zamboanga City', 'sails' => [self::ISA => ['crossing' => '1 h 30 min to 2 h', 'fare' => '₱150']]],
+            ['name' => self::ISA, 'city' => 'Isabela', 'sails' => [self::ZAM => ['crossing' => '8 h', 'fare' => '₱200']]],
+            ['name' => self::LAM, 'city' => 'Lamitan', 'sails' => []],
+            ['name' => self::JOLO, 'city' => 'Jolo Sulu', 'sails' => []],
+        ]);
+
+        // The calendar does not offer the cancelled day either
+        $search->set('origin', self::ZAM)
+            ->assertSet('destination', self::ISA)
+            ->set('destination', self::LAM)
+            ->assertSet('destination', self::ISA)
+            ->assertViewHas('days', fn ($days) => array_column($days, 'sailings') === [1, 1]);
     }
 
     public function test_month_shows_sailings_and_lowest_fare_per_day(): void
@@ -125,6 +158,34 @@ class TripSearchTest extends TestCase
             ->call('pickDay', '2027-01-12')
             ->assertHasErrors('date')
             ->assertSet('departDate', null);
+    }
+
+    public function test_a_busy_timetable_costs_no_more_queries(): void
+    {
+        $this->sailing(self::ZAM, self::ISA, '2027-01-10');
+        $open = function () {
+            $queries = 0;
+            DB::listen(function () use (&$queries) { $queries++; });
+            $page = Livewire::test(TripSearch::class)->set(['origin' => self::ZAM, 'destination' => self::ISA])->call('showMonth', '2027-01');
+
+            return [$queries, $page];
+        };
+        [$quiet] = $open();
+
+        foreach (range(1, 26) as $n) {
+            Ports::create(['name' => "Port $n", 'location' => "Town $n"]);
+        }
+        foreach (range(1, 30) as $day) {
+            foreach (range(6, 20) as $hour) {
+                $this->sailing(self::ZAM, self::ISA, sprintf('2027-01-%02d', $day), sprintf('%02d:00:00', $hour));
+            }
+        }
+        [$busy, $page] = $open();
+
+        $this->assertSame($quiet, $busy);
+        $page->assertViewHas('days', fn ($days) => count($days) === 30 && $days['2027-01-05']['sailings'] === 15)
+            ->assertViewHas('places', fn ($places) => count($places) === 30)
+            ->assertSee('15 sailings, first at 6:00 AM');
     }
 
     public function test_month_stays_inside_the_bookable_window(): void
@@ -207,14 +268,15 @@ class TripSearchTest extends TestCase
             ->set('type', 'One Way')
             ->assertSet('departDate', '2026-12-28')
             ->assertSet('returnDate', null)
-            ->call('swap')
+            // The page swaps the two ports itself and sends both at once
+            ->update(updates: ['origin' => self::ISA, 'destination' => self::ZAM])
             ->assertSet('origin', self::ISA)
             ->assertSet('destination', self::ZAM)
             ->assertSet('departDate', '2026-12-28')
             ->set('type', 'anything else')
             ->assertSet('type', 'One Way')
             ->set('passengers', 99)
-            ->assertSet('passengers', TripSearch::MAX_PASSENGERS)
+            ->assertSet('passengers', Setting::get('max_passengers'))
             ->set('passengers', 'none')
             ->assertSet('passengers', 1);
     }
@@ -228,15 +290,26 @@ class TripSearchTest extends TestCase
             ->assertSeeLivewire(TripSearch::class)
             ->assertSee('action="' . route('booking.schedule.show') . '"', false)
             ->assertSee('name="type"', false)
-            ->assertSee('name="origin"', false)
+            ->assertSee('name="origin" value=""', false)
+            ->assertSee('name="destination" value=""', false)
+            ->assertSee('role="listbox"', false)
             ->assertSee('name="depart_date"', false)
             ->assertSee('name="return_date"', false)
             ->assertSee('name="passenger"', false);
+
+        // A link can bring the route along; a day that does not sail is dropped, the ports stay
+        $this->get('/booking/search?' . http_build_query(['origin' => self::ZAM, 'destination' => self::ISA, 'depart_date' => '2026-12-29', 'type' => ['x']]))
+            ->assertOk()
+            ->assertSee('name="origin" value="' . self::ZAM . '"', false)
+            ->assertSee('name="destination" value="' . self::ISA . '"', false)
+            ->assertSee('name="depart_date" value=""', false);
 
         // Sent back with an error, the search starts from what was asked for
         $this->withSession(['_old_input' => ['type' => 'One Way', 'origin' => self::ZAM, 'destination' => self::ISA, 'depart_date' => '2026-12-28', 'passenger' => '3']])
             ->get('/booking/search')
             ->assertOk()
+            ->assertSee('name="origin" value="' . self::ZAM . '"', false)
+            ->assertSee('name="destination" value="' . self::ISA . '"', false)
             ->assertSee('name="depart_date" value="2026-12-28"', false)
             ->assertSee('name="passenger" value="3"', false);
 

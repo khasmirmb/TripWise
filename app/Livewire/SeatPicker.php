@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\Booking;
 use App\Models\Passenger;
+use App\Models\Schedules;
 use App\Models\Seat;
 use Illuminate\Support\Facades\DB;
 use Livewire\Attributes\Locked;
@@ -37,8 +38,18 @@ class SeatPicker extends Component
     {
         return $booking && (
             in_array($booking->id, [session('depart_book_id'), session('return_book_id')])
-            || (is_string($this->reference) && hash_equals($booking->reference_number, $this->reference))
+            || $booking->matchesReference($this->reference)
         );
+    }
+
+    /** Why seats cannot be chosen on this booking now; null when they can. */
+    private function closedBecause(Booking $booking): ?string
+    {
+        return match (true) {
+            $booking->status !== 'Paid' => 'Seats can be chosen once this booking is paid.',
+            ! $booking->schedule->isOpen() => 'Seats can no longer be chosen: this sailing has departed or was cancelled.',
+            default => null,
+        };
     }
 
     public function claim(int $seatId): void
@@ -46,19 +57,24 @@ class SeatPicker extends Component
         $this->resetErrorBag();
 
         $error = DB::transaction(function () use ($seatId) {
-            // Row lock, so two requests cannot each claim a seat for the same passenger
+            // Row locks: a rebooking cannot move the booking, nor a second request seat the
+            // same passenger, between these checks and the claim
+            $booking = Booking::lockForUpdate()->find($this->bookingId);
             $passenger = Passenger::where('id', $this->passengerId)
                 ->where('booking_id', $this->bookingId)
                 ->lockForUpdate()
                 ->first();
-            $booking = $passenger?->booking;
 
-            if (! $this->owns($booking)) {
-                return 'We could not confirm this booking is yours. Open it again from Manage Booking.';
+            if (! $passenger || ! $this->owns($booking)) {
+                return 'We could not confirm this booking is yours. Open it again from My booking.';
             }
 
-            if ($booking->status !== 'Paid') {
-                return 'Seats can be chosen once this booking is paid.';
+            if ($closed = $this->closedBecause($booking)) {
+                return $closed;
+            }
+
+            if ($passenger->boarded_at) {
+                return 'This passenger has already boarded, so the seat can no longer change.';
             }
 
             // The conditional update is the claim: only one request can turn a free seat
@@ -108,32 +124,25 @@ class SeatPicker extends Component
         // The number printed on a seat this booking holds: its passenger's place in the list
         $marks = $booking->passengers->values()->pluck('seat_id')->filter()->flip()->map(fn ($i) => $i + 1);
 
-        // One deck per class, dearest class on top, the way the vessel's fares are laid out
-        $order = $booking->schedule->ferries->fares->sortByDesc('price')->pluck('type')->values();
-        $classes = Seat::where('schedule_id', $booking->schedule_id)->orderBy('id')->get()->groupBy('class')
-            ->sortBy(fn ($seats, $class) => ($at = $order->search($class)) === false ? PHP_INT_MAX : $at);
-
-        $decks = $classes->keys()->map(fn ($class, $i) => [
-            'name' => match (true) {
-                $i === $classes->count() - 1 => 'Main deck',
-                $i === 0 => 'Upper deck',
-                default => 'Deck ' . ($classes->count() - $i),
-            },
-            'class' => $class,
-            'seats' => $classes[$class]->map(fn ($seat) => [
+        $seats = Seat::where('schedule_id', $booking->schedule_id)->orderBy('id')->get();
+        $decks = $booking->schedule->ferries->deckPlan($seats->groupBy('class')
+            ->map(fn ($seats) => $seats->map(fn ($seat) => [
                 'id' => $seat->id,
                 'number' => $seat->seat_number,
                 'state' => $marks->has($seat->id) ? 'yours' : ($seat->seat_status === 'available' ? 'available' : 'taken'),
                 'mark' => $marks[$seat->id] ?? null,
-            ]),
-        ]);
+            ])));
 
         return view('livewire.seat-picker', [
             'booking' => $booking,
             'active' => $active,
+            'closed' => $this->closedBecause($booking),
             'decks' => $decks,
+            // The page compares this with what Schedules::live() answers
+            'seats' => Schedules::seatMark($seats->where('seat_status', '!=', 'available')->pluck('id')),
+            'seatsUrl' => Schedules::liveUrl([$booking->schedule_id]),
             // Open on the deck of the passenger being seated
-            'start' => max(0, (int) $decks->search(fn ($deck) => $deck['class'] === ($active ?? $booking->passengers->first())?->accommodation)),
+            'start' => max(0, (int) $decks->search(fn ($deck) => in_array(($active ?? $booking->passengers->first())?->accommodation, $deck['classes']))),
         ]);
     }
 }

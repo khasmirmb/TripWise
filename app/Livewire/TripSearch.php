@@ -4,6 +4,7 @@ namespace App\Livewire;
 
 use App\Models\Ports;
 use App\Models\Schedules;
+use App\Models\Setting;
 use Carbon\Carbon;
 use Livewire\Component;
 
@@ -11,9 +12,6 @@ use Livewire\Component;
 // It only chooses values. Its <form> posts them, as plain fields, to SchedulesController::search.
 class TripSearch extends Component
 {
-    // Same limit SchedulesController::search enforces
-    public const MAX_PASSENGERS = 20;
-
     // How far ahead the calendar can be paged
     private const MONTHS_AHEAD = 11;
 
@@ -31,8 +29,9 @@ class TripSearch extends Component
 
     public function mount(): void
     {
-        // Sent back by SchedulesController with an error: start from what was searched
-        $old = fn (string $key) => is_scalar($value = old($key)) ? (string) $value : '';
+        // Sent back by SchedulesController with an error: start from what was searched.
+        // The home page search arrives with the same names in the address.
+        $old = fn (string $key) => is_scalar($value = old($key, request()->query($key))) ? (string) $value : '';
 
         $this->type = $old('type');
         $this->origin = $old('origin');
@@ -48,12 +47,6 @@ class TripSearch extends Component
 
     public function updated(): void
     {
-        $this->sanitise();
-    }
-
-    public function swap(): void
-    {
-        [$this->origin, $this->destination] = [$this->destination, $this->origin];
         $this->sanitise();
     }
 
@@ -116,12 +109,13 @@ class TripSearch extends Component
         $this->resetErrorBag('date');
 
         $this->type = $this->type === 'Round Trip' ? 'Round Trip' : 'One Way';
-        $this->passengers = max(1, min(self::MAX_PASSENGERS, (int) $this->passengers));
+        // Same limit SchedulesController::search enforces
+        $this->passengers = max(1, min(Setting::get('max_passengers'), (int) $this->passengers));
 
         if (! isset($routes[$this->origin])) {
             $this->origin = '';
         }
-        $reachable = $routes[$this->origin] ?? [];
+        $reachable = array_keys($routes[$this->origin] ?? []);
         if (! in_array($this->destination, $reachable, true)) {
             // A port with a single route needs no second choice
             $this->destination = count($reachable) === 1 ? $reachable[0] : '';
@@ -158,30 +152,51 @@ class TripSearch extends Component
         return $this->memo['ports'] ??= Ports::orderBy('id')->pluck('location', 'name')->all();
     }
 
-    // [origin => [destinations]] for every pair of known ports with a sailing still to leave
+    // Sailings that can still be booked: the same ones the sailings list offers
+    private function sailings()
+    {
+        return Schedules::openOnline()->reorder();
+    }
+
+    // [origin => [destination => crossing time and lowest fare]] for every pair of known ports with a sailing still to leave
     private function routes(): array
     {
         if (! isset($this->memo['routes'])) {
             $ports = $this->ports();
-            $routes = [];
+            $legs = $this->sailings()
+                ->leftJoin('fares', 'fares.ferry_id', '=', 'schedules.ferry_id')
+                ->groupBy('departure_port', 'arrival_port', 'departure_time', 'arrival_time')
+                ->orderBy('departure_port')->orderBy('arrival_port')
+                ->selectRaw('departure_port, arrival_port, departure_time, arrival_time, MIN(fares.price) as fare')
+                ->toBase()->get()
+                ->filter(fn ($leg) => isset($ports[$leg->departure_port], $ports[$leg->arrival_port]) && $leg->departure_port !== $leg->arrival_port);
 
-            foreach (Schedules::upcoming()->reorder()->distinct()->toBase()->get(['departure_port', 'arrival_port']) as $pair) {
-                if (isset($ports[$pair->departure_port], $ports[$pair->arrival_port]) && $pair->departure_port !== $pair->arrival_port) {
-                    $routes[$pair->departure_port][] = $pair->arrival_port;
-                }
-            }
+            $this->memo['routes'] = $legs->groupBy(['departure_port', 'arrival_port'])->map(fn ($to) => $to->map(function ($legs) {
+                $minutes = $legs->map(function ($leg) {
+                    $minutes = intdiv(strtotime($leg->arrival_time) - strtotime($leg->departure_time), 60);
 
-            $this->memo['routes'] = $routes;
+                    return $minutes > 0 ? $minutes : $minutes + 1440;   // arrives the next morning
+                });
+                $times = [NextSailings::duration($minutes->min()), NextSailings::duration($minutes->max())];
+                $fare = $legs->min('fare');
+
+                return ['crossing' => implode(' to ', array_unique($times)), 'fare' => $fare === null ? null : $this->peso((float) $fare)];
+            }))->toArray();
         }
 
         return $this->memo['routes'];
+    }
+
+    private function peso(float $fare): string
+    {
+        return '₱' . number_format($fare, $fare == floor($fare) ? 0 : 2);
     }
 
     // One row per day: sailings still to leave, the lowest fare among their ferries, their departure times.
     // An empty port means "any port".
     private function dayQuery(string $from, string $to)
     {
-        return Schedules::upcoming()->reorder()
+        return $this->sailings()
             ->leftJoin('fares', 'fares.ferry_id', '=', 'schedules.ferry_id')
             ->when($from !== '', fn ($query) => $query->where('departure_port', $from))
             ->when($to !== '', fn ($query) => $query->where('arrival_port', $to))
@@ -229,7 +244,6 @@ class TripSearch extends Component
         $lowest = count(array_unique($fares)) > 1 ? min($fares) : null;
 
         $clock = fn (string $time) => Carbon::parse($time)->format('g:i A');
-        $peso = fn (float $fare) => $fare == floor($fare) ? number_format($fare) : number_format($fare, 2);
         $count = fn (int $n) => $n . ($n === 1 ? ' sailing' : ' sailings');
         $why = match (true) {
             ! $routeChosen => 'Choose where you are sailing from and to, then pick a day.',
@@ -253,7 +267,7 @@ class TripSearch extends Component
                 'date' => $date,
                 'day' => $day->day,
                 'info' => $info,
-                'fare' => $info && $info['fare'] !== null ? '₱' . $peso($info['fare']) : null,
+                'fare' => $info && $info['fare'] !== null ? $this->peso($info['fare']) : null,
                 'open' => $info && $routeChosen,
                 'today' => $date === $today,
                 'low' => $info && $lowest !== null && $info['fare'] === $lowest,
@@ -269,7 +283,7 @@ class TripSearch extends Component
                 'label' => implode(', ', array_filter([
                     $day->format('l, F j'),
                     $info ? $count($info['sailings']) : 'no sailings',
-                    $info && $info['fare'] !== null ? 'from ' . $peso($info['fare']) . ' pesos' : null,
+                    $info && $info['fare'] !== null ? 'from ' . str_replace('₱', '', $this->peso($info['fare'])) . ' pesos' : null,
                     $date === $today ? 'today' : null,
                     $picked,
                 ])),
@@ -310,7 +324,7 @@ class TripSearch extends Component
                         Carbon::parse($today)->addDay()->toDateString() => 'Tomorrow',
                         default => Carbon::parse($date)->format('D, M j'),
                     },
-                    'fare' => $info['fare'] !== null ? '₱' . $peso($info['fare']) : null,
+                    'fare' => $info['fare'] !== null ? $this->peso($info['fare']) : null,
                     'picked' => $date === ($returning ? $this->returnDate : $this->departDate),
                 ];
             }
@@ -343,9 +357,8 @@ class TripSearch extends Component
 
         return view('livewire.trip-search', [
             'ports' => $ports,
-            'routes' => $routes,
-            'reachable' => $routes[$this->origin] ?? [],
-            'canSwap' => in_array($this->origin, $routes[$this->destination] ?? [], true),
+            // What the port menus know; the browser builds them, so choosing never waits for a request
+            'places' => collect($ports)->map(fn ($city, $name) => ['name' => $name, 'city' => $city, 'sails' => $routes[$name] ?? []])->values()->all(),
             'returning' => $returning,
             'routeChosen' => $routeChosen,
             'days' => $days,

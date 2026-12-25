@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\CargoRate;
 use App\Models\Schedules;
+use App\Models\Setting;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 class SchedulesController extends Controller
 {
@@ -18,33 +20,41 @@ class SchedulesController extends Controller
     }
 
     /**
-     * Display a listing of the resource.
+     * POST: validate a trip search and start a new trip with it.
+     * GET (a refresh, or Back): the sailings of the trip already in the session.
      */
     public function search(Request $request)
     {
+        if ($request->isMethod('get')) {
+            return $this->sailings();
+        }
+
         $inputs = $request->all();
-        
+        $today = Carbon::today('Asia/Manila')->toDateString();
+
         // Dates arrive as Y-m-d from the native date inputs
         $this->validate($request, [
             'type' => 'required|in:One Way,Round Trip',
-            'origin' => 'required|different:destination|exists:ports,name',
-            'destination' => 'required|different:origin|exists:ports,name',
-            'depart_date' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'origin' => 'required|string|different:destination|exists:ports,name',
+            'destination' => 'required|string|different:origin|exists:ports,name',
+            'depart_date' => "required|date_format:Y-m-d|after_or_equal:$today",
             'return_date' => 'nullable|required_if:type,Round Trip|date_format:Y-m-d|after_or_equal:depart_date',
-            'passenger' => 'required|integer|max:20|min:1',
+            'passenger' => 'required|integer|min:1|max:' . Setting::get('max_passengers'),
             'cargo' => 'nullable|array',
             'cargo.*' => 'array',
-            'cargo.*.quantity' => 'nullable|integer|min:0|max:' . CargoRate::MAX_PER_RATE,
+            'cargo.*.quantity' => 'nullable|integer|min:0|max:' . CargoRate::MAX_PER_BOOKING,
             'cargo.*.details' => 'nullable|string|max:120',
-        ], [], ['cargo.*.quantity' => 'quantity', 'cargo.*.details' => 'plate number or description']);
+            'cargo.*.kg' => CargoRate::KG_RULE,
+        ], [], ['cargo.*.quantity' => 'quantity', 'cargo.*.details' => 'plate number or description', 'cargo.*.kg' => 'total weight']);
 
-        $cargo = $this->cargo($request);
+        // Only what the customer asked for is kept; prices are read when the booking is totalled
+        $cargo = CargoRate::selection($request->input('cargo') ?? []);
 
         // A one-way search must not carry a return leg into the rest of the flow
         $inputs['return_date'] = $inputs['type'] == 'Round Trip' ? $request->input('return_date') : null;
 
         // Check for existing schedule
-        $departureSchedule = Schedules::where('departure_port', $request->input('origin'))
+        $departureSchedule = Schedules::openOnline()->where('departure_port', $request->input('origin'))
             ->where('arrival_port', $request->input('destination'))
             ->where('departure_date', '>=', $inputs['depart_date'])
             ->first();
@@ -57,7 +67,7 @@ class SchedulesController extends Controller
         // Check for return schedule only if it's a round trip
         if ($request->input('type') == 'Round Trip') {
 
-            $returnSchedule = Schedules::where('departure_port', $request->input('destination'))
+            $returnSchedule = Schedules::openOnline()->where('departure_port', $request->input('destination'))
             ->where('arrival_port', $request->input('origin'))
             ->where('departure_date', '>=', $inputs['return_date'])
             ->first();
@@ -74,61 +84,44 @@ class SchedulesController extends Controller
         session()->forget([
             'dep_sched_id', 'dep_sched_type', 'dep_sched_price',
             'ret_sched_id', 'ret_sched_type', 'ret_sched_price',
-            'dep_total', 'ret_total', 'totalDiscount',
+            'dep_classes', 'ret_classes', 'dep_total', 'ret_total', 'totalDiscount',
             'depart_date', 'return_date',
         ]);
 
         session([
-            'passenger' => $inputs['passenger'],
+            'passenger' => (int) $inputs['passenger'],
             'origin' => $inputs['origin'],
             'trip_type' => $inputs['type'],
             'destination' => $inputs['destination'],
             'cargo' => $cargo,
+            'search_dates' => ['depart' => $inputs['depart_date'], 'return' => $inputs['return_date']],
+            // Names this trip, so that paying for it twice cannot book it twice (see PaymentController)
+            'attempt' => Str::random(40),
         ]);
-    
-        // The sailings themselves are listed (and kept live) by App\Livewire\SailingPicker
-        return view('booking.schedule', [
-            'trip_type' => $inputs['type'],
-            'origin' => $inputs['origin'],
-            'destination' => $inputs['destination'],
-            'depart_date' => $inputs['depart_date'],
-            'return_date' => $inputs['return_date'],
-            'passenger' => $inputs['passenger'],
+
+        return $this->sailings();
+    }
+
+    /** The sailings themselves are listed (and kept live) by App\Livewire\SailingPicker. */
+    private function sailings()
+    {
+        if (! session('passenger') || ! session('search_dates')) {
+            return redirect()->route('booking.search.show')->with('error', 'Your search has expired. Please search for your trip again.');
+        }
+
+        return view('booking.schedule', session()->only(['trip_type', 'origin', 'destination', 'passenger']) + [
+            'depart_date' => session('search_dates.depart'),
+            'return_date' => session('search_dates.return'),
         ]);
     }
 
-    /**
-     * The vehicles and cargo picked on the search form, as [rate id => [quantity, details]].
-     * Only what the customer asked for is kept here; prices are read when the booking is totalled.
-     */
-    private function cargo(Request $request): array
+    /** Seat states of the sailings an open booking page shows (Schedules::liveUrl signs the address). */
+    public function live(Request $request)
     {
-        $picked = collect($request->input('cargo', []))->filter(fn ($line) => ($line['quantity'] ?? 0) > 0);
-
-        if ($picked->isEmpty() || ! CargoRate::ready()) {
-            return [];
-        }
-
-        $rates = CargoRate::where('is_active', true)->findMany($picked->keys());
-        $errors = [];
-
-        if ($rates->count() !== $picked->count()) {
-            $errors['cargo'] = 'One of the selected vehicle or cargo options is no longer offered.';
-        } elseif ($picked->sum('quantity') > CargoRate::MAX_PER_BOOKING) {
-            $errors['cargo'] = 'A booking can carry at most ' . CargoRate::MAX_PER_BOOKING . ' vehicles and cargo items in total.';
-        }
-
-        foreach ($rates->where('category', 'vehicle') as $rate) {
-            if (blank($picked[$rate->id]['details'] ?? null)) {
-                $errors["cargo.{$rate->id}.details"] = "Enter the plate number for: {$rate->name}.";
-            }
-        }
-
-        if ($errors) {
-            throw ValidationException::withMessages($errors);
-        }
-
-        return $picked->map(fn ($line) => ['quantity' => (int) $line['quantity'], 'details' => $line['details'] ?? null])->all();
+        return response()->json((object) Schedules::live(
+            explode(',', (string) $request->query('ids')),
+            array_filter(explode(',', (string) $request->query('own'))),
+        ))->header('Cache-Control', 'no-store');
     }
 
     /**

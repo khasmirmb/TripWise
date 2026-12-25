@@ -3,13 +3,17 @@
 namespace Tests\Feature;
 
 use App\Livewire\SailingPicker;
+use App\Models\DiscountCheck;
 use App\Models\Fares;
 use App\Models\Ferries;
+use App\Models\Passenger;
+use App\Models\Payment;
 use App\Models\Ports;
 use App\Models\Schedules;
 use App\Services\PaymentGateway;
 use Carbon\Carbon;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -82,11 +86,11 @@ class BookingFlowTest extends TestCase
     public function test_one_way_search_sailing_and_passenger_form(): void
     {
         $this->search()->assertOk()->assertViewIs('booking.schedule')->assertSeeLivewire('sailing-picker')
-            ->assertSee('wire:poll.10s', false)->assertSee('150.00')->assertSee('220.00')
+            ->assertSee('wire:poll.30s', false)->assertSee('150.00')->assertSee('220.00')
             ->assertSessionHas(['passenger' => 2, 'origin' => self::ZAM, 'destination' => self::ISA, 'trip_type' => 'One Way'])
             ->assertSessionMissing('dep_sched_id');
 
-        $picker = Livewire::test(SailingPicker::class, ['departDate' => '2026-12-26', 'returnDate' => null]);
+        $picker = Livewire::test(SailingPicker::class);
 
         // nothing chosen yet, a fare of another ferry, a sailing of another route: all refused
         $picker->call('proceed')->assertHasErrors('proceed')->assertNoRedirect();
@@ -106,8 +110,8 @@ class BookingFlowTest extends TestCase
         $html = $this->get(route('booking.passenger.show'))->assertOk()->assertViewIs('booking.passenger')->getContent();
         $this->assertSame([
             '_token', 'contact-person', 'phone', 'email', 'confirm-email', 'address',
-            'firstname1', 'middlename1', 'lastname1', 'gender1', 'birthday1',
-            'firstname2', 'middlename2', 'lastname2', 'gender2', 'birthday2',
+            'firstname1', 'middlename1', 'lastname1', 'gender1', 'birthday1', 'fare_type1',
+            'firstname2', 'middlename2', 'lastname2', 'gender2', 'birthday2', 'fare_type2',
         ], $this->fieldNames($html));
         $this->assertSame('26 December 2026', session('depart_date'));
         $this->assertNull(session('return_date'));
@@ -136,7 +140,7 @@ class BookingFlowTest extends TestCase
         $this->search(['type' => 'Round Trip', 'return_date' => '2026-12-27', 'passenger' => 1])->assertOk()
             ->assertSessionHas('trip_type', 'Round Trip')->assertSee('Return');
 
-        $picker = Livewire::test(SailingPicker::class, ['departDate' => '2026-12-26', 'returnDate' => '2026-12-27']);
+        $picker = Livewire::test(SailingPicker::class);
 
         $picker->call('select', 'depart', $this->out->id, $this->economy->id)->assertHasNoErrors();
         $picker->call('proceed')->assertHasErrors('proceed')->assertNoRedirect(); // no return sailing yet
@@ -157,7 +161,7 @@ class BookingFlowTest extends TestCase
         $picker->call('proceed')->assertHasNoErrors()->assertRedirect(route('booking.passenger.show'));
 
         $html = $this->get(route('booking.passenger.show'))->assertOk()->getContent();
-        $this->assertSame(['_token', 'contact-person', 'phone', 'email', 'confirm-email', 'address', 'firstname1', 'middlename1', 'lastname1', 'gender1', 'birthday1'], $this->fieldNames($html));
+        $this->assertSame(['_token', 'contact-person', 'phone', 'email', 'confirm-email', 'address', 'firstname1', 'middlename1', 'lastname1', 'gender1', 'birthday1', 'fare_type1'], $this->fieldNames($html));
         $this->assertSame('28 December 2026', session('return_date'));
 
         $this->post(route('booking.payment.show'), $this->passengerForm(1))->assertSessionHasNoErrors();
@@ -169,10 +173,130 @@ class BookingFlowTest extends TestCase
         $this->economy->update(['seats' => 1]);
         $this->search();
 
-        Livewire::test(SailingPicker::class, ['departDate' => '2026-12-26', 'returnDate' => null])
+        Livewire::test(SailingPicker::class)
             ->call('select', 'depart', $this->out->id, $this->economy->id)->assertHasErrors('depart');
 
         $this->assertNull(session('dep_sched_id'));
+    }
+
+    public function test_a_day_without_a_sailing_for_the_party_cannot_be_chosen(): void
+    {
+        $later = $this->out->replicate();
+        $later->fill(['departure_date' => '2026-12-29', 'arrival_date' => '2026-12-29'])->save();
+        $this->search();
+
+        $day = fn ($html, $label) => preg_match('/<button[^>]*aria-label="' . $label . '[^"]*"[^>]*>/', $html, $tag) ? $tag[0] : null;
+        $picker = Livewire::test(SailingPicker::class);
+
+        $this->assertStringContainsString('disabled', $day($picker->html(), 'Sunday, December 27, 2026, no sailings'));
+        $this->assertDoesNotMatchRegularExpression('/\sdisabled[\s>=]/', $day($picker->html(), 'Tuesday, December 29, 2026, from ₱ 150, 1 sailing'));
+
+        // An empty day, a day outside the list and nonsense leave the day on screen as it was
+        $picker->call('showDay', 'depart', '2026-12-29')->assertSet('day.depart', '2026-12-29')->assertSee('Tuesday, December 29</h3>', false);
+        foreach (['2026-12-27', '2027-06-01', 'tomorrow'] as $date) {
+            $picker->call('showDay', 'depart', $date)->assertSet('day.depart', '2026-12-29');
+        }
+
+        // Back on the page with a sailing chosen, its day is the one on screen
+        $picker->call('select', 'depart', $later->id, $this->economy->id)->assertHasNoErrors();
+        Livewire::test(SailingPicker::class)->assertSee('Tuesday, December 29</h3>', false);
+
+        // The ferry sails with a seat in each class: room for two who sit apart, none once one is gone
+        Fares::query()->update(['seats' => 1]);
+        $picker->call('$refresh');
+        $this->assertDoesNotMatchRegularExpression('/\sdisabled[\s>=]/', $day($picker->html(), 'Saturday, December 26, 2026, from'));
+        $this->aircon->update(['seats' => 0]);
+        $picker->call('showDay', 'depart', '2026-12-26')->assertSet('day.depart', '2026-12-29');
+        $this->assertStringContainsString('disabled', $day($picker->html(), 'Saturday, December 26, 2026, no room for 2'));
+    }
+
+    public function test_a_party_can_mix_classes_one_way(): void
+    {
+        Mail::fake();
+        $this->search();
+        $economy = ['depart', $this->out->id, $this->economy->id];
+        $aircon = ['depart', $this->out->id, $this->aircon->id];
+        $picker = Livewire::test(SailingPicker::class);
+
+        // One place chosen: said plainly, and no way on
+        $picker->call('step', ...[...$economy, true])->assertHasNoErrors()->assertSee('1 passenger is still without a class')->assertDontSee('Continue to passengers');
+        $picker->call('proceed')->assertHasErrors('proceed')->assertNoRedirect();
+        $this->get(route('booking.passenger.show'))->assertRedirect(route('booking.schedule.show'));
+
+        $picker->call('step', ...[...$aircon, true])->assertSee('1 Economy and 1 Aircon')->assertSee('₱ 370.00')->assertSee('Continue to passengers');
+        $this->assertSame(['Economy', 'Aircon'], session('dep_classes'));
+
+        // Never more than the party: one more in a class moves someone over, and the card itself takes everybody
+        $picker->call('step', ...[...$aircon, true]);
+        $this->assertSame([null, 'Aircon'], [session('dep_classes'), session('dep_sched_type')]);
+        $picker->call('step', ...[...$aircon, true])->call('step', ...[...$economy, false]);
+        $this->assertEquals(440, session('dep_total'));
+        $picker->call('step', ...[...$aircon, false])->call('step', ...[...$aircon, false]);
+        $this->assertNull(session('dep_sched_id'));
+        $picker->call('select', ...$economy)->call('step', ...[...$aircon, true])->call('proceed')->assertRedirect(route('booking.passenger.show'));
+
+        $this->assertContains('class_dep2', $this->fieldNames($this->get(route('booking.passenger.show'))->assertOk()->getContent()));
+
+        // Two in Aircon when one was chosen, or a class that is not on the trip: refused
+        $form = $this->passengerForm(2);
+        $post = fn (array $with) => $this->from(route('booking.passenger.show'))->post(route('booking.payment.show'), $with + $form);
+        $post(['class_dep1' => 'Aircon', 'class_dep2' => 'Aircon'])->assertSessionHasErrors('class_dep1');
+        $post(['class_dep1' => 'Economy', 'class_dep2' => 'Free'])->assertSessionHasErrors('class_dep2');
+        $this->assertNull(session('passengers'));
+
+        // The two swap
+        $post(['class_dep1' => 'Aircon', 'class_dep2' => 'Economy'])->assertOk()->assertSee('1 Aircon, 1 Economy')->assertSee('₱ 370.00');
+        $this->post('/booking/process', ['payment_method' => 'counter'])->assertRedirect(route('booking.otc'));
+
+        $this->assertSame(['Aircon', 'Economy'], Passenger::orderBy('id')->pluck('accommodation')->all());
+        $this->assertEquals([370, 370], [Payment::sole()->depart_total, Payment::sole()->payment_amount]);
+        $this->assertSame(['Economy' => 39, 'Aircon' => 39], Schedules::seatsLeft(collect([$this->out->load('ferries.fares')]))[$this->out->id]);
+        $this->get('/booking/otc')->assertOk()->assertSee('Aircon')->assertSee('Economy');
+    }
+
+    public function test_a_round_trip_with_other_classes_per_leg_discounts_each_persons_own_fare(): void
+    {
+        Mail::fake();
+        $this->search(['type' => 'Round Trip', 'return_date' => '2026-12-27']);
+        Livewire::test(SailingPicker::class)
+            ->call('step', 'depart', $this->out->id, $this->economy->id, true)->assertSet('stage', 'depart')
+            ->call('step', 'depart', $this->out->id, $this->aircon->id, true)->assertSet('stage', 'return')
+            ->call('select', 'return', $this->back->id, $this->economy->id)
+            ->call('proceed')->assertRedirect(route('booking.passenger.show'));
+
+        $fields = $this->fieldNames($this->get(route('booking.passenger.show'))->assertOk()->getContent());
+        $this->assertContains('class_dep1', $fields);
+        $this->assertNotContains('class_ret1', $fields);
+
+        // The PWD sits in Aircon going out and in Economy coming back: 20% off 220 and off 150
+        DiscountCheck::fake(1, 'PWD', 'ana1', 'cruz');
+        $this->post(route('booking.payment.show'), ['fare_type1' => 'PWD', 'class_dep1' => 'Aircon', 'class_dep2' => 'Economy'] + $this->passengerForm(2))
+            ->assertOk()->assertSeeInOrder(['PWD, Ana1 C., 20% off', '- ₱ 74.00'])->assertSee('Departure: Aircon, Return: Economy');
+        $this->post('/booking/process', ['payment_method' => 'gcash'])->assertRedirectContains('/pay/');
+
+        $payment = Payment::sole();
+        $this->assertEquals([370, 300, 74], [$payment->depart_total, $payment->return_total, $payment->discount_total]);
+        $this->assertSame(['PWD, Ana1 C., 20% off' => 74.0], $payment->discountLines());
+        $this->assertSame(['Aircon', 'Economy', 'Economy', 'Economy'], Passenger::orderBy('id')->pluck('accommodation')->all());
+        $this->assertEquals(74, DiscountCheck::sole()->amount);
+    }
+
+    public function test_a_mixed_party_needs_a_seat_in_every_class_it_picked(): void
+    {
+        $this->aircon->update(['seats' => 1]);
+        $this->search(['passenger' => 3]);
+        $picker = Livewire::test(SailingPicker::class);
+        $picker->call('step', 'depart', $this->out->id, $this->aircon->id, true)->assertHasNoErrors();
+        $picker->call('step', 'depart', $this->out->id, $this->aircon->id, true)->assertHasErrors('depart');
+        $picker->call('step', 'depart', $this->out->id, $this->economy->id, true)->call('step', 'depart', $this->out->id, $this->economy->id, true)->call('proceed')->assertHasNoErrors();
+        $this->post(route('booking.payment.show'), $this->passengerForm(3))->assertOk();
+
+        // The last Aircon seat goes while they are typing
+        $this->aircon->update(['seats' => 0]);
+        Livewire::test(SailingPicker::class)->assertSee('Aircon on the 8:00 AM sailing is now sold out')->call('proceed')->assertHasErrors('proceed');
+        $this->post('/booking/process', ['payment_method' => 'counter'])->assertRedirect(route('booking.schedule.show'))
+            ->assertSessionHas('error', fn ($message) => str_contains($message, 'no Aircon seats left'));
+        $this->assertSame(0, Payment::count() + Passenger::count());
     }
 
     public function test_demo_gateway_page_renders_for_every_method(): void

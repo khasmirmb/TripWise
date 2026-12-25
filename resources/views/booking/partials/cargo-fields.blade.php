@@ -5,7 +5,6 @@
         ? \App\Models\CargoRate::where('is_active', true)->orderBy('price')->get()->groupBy('category')
         : collect();
     $cargoOld = collect(old('cargo', []))->map(fn ($line) => (int) data_get($line, 'quantity'));
-    $cargoPerRate = \App\Models\CargoRate::MAX_PER_RATE;
     $cargoPerBooking = \App\Models\CargoRate::MAX_PER_BOOKING;
 @endphp
 
@@ -20,7 +19,7 @@
             </span>
             <span class="min-w-0 flex-1">
                 <span class="block font-display text-lg font-bold leading-tight">Bringing a vehicle or cargo?</span>
-                <span class="block text-sm text-base-content/70">Motorcycles, cars, trucks, boxes and sacks sail with you.</span>
+                <span class="block text-sm text-base-content/70">Pick a 2-wheeler, 4-wheeler or truck, or add boxes and sacks.</span>
             </span>
             <span x-show="total" style="display: none" class="shrink-0 rounded-lg bg-primary px-2.5 py-1 text-sm font-semibold tabular-nums text-primary-content"><span x-text="total"></span><span class="max-sm:sr-only"> added</span></span>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-5 shrink-0 transition-transform duration-150 ease-out group-open:rotate-180 motion-reduce:transition-none" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
@@ -35,13 +34,22 @@
                 @continue(empty($cargoRates[$category]))
                 <fieldset class="min-w-0">
                     <legend class="font-display font-bold">{{ $label }}</legend>
+                    {{-- Vehicles by wheels, the way the port tells them apart; loose cargo is one group without a heading --}}
+                    @foreach ($cargoRates[$category]->groupBy(fn ($rate) => $rate->wheels() ?? 0)->sortKeys() as $wheels => $kinds)
+                    @if ($wheels)
+                    <p class="mt-4 flex items-center gap-2.5 text-sm font-semibold">
+                        <span class="flex gap-1" aria-hidden="true">@for ($i = 0; $i < min($wheels, 12); $i++)<span class="size-3 rounded-full border-[3px] border-base-content"></span>@endfor</span>
+                        {{ $kinds->first()->type() }}
+                    </p>
+                    @endif
                     <ul class="mt-1 divide-y divide-base-300">
-                        @foreach ($cargoRates[$category] as $rate)
+                        @foreach ($kinds as $rate)
                             <li class="py-3">
                                 <div class="flex items-center justify-between gap-3">
                                     <label for="cargo-{{ $rate->id }}" class="min-w-0">
                                         <span class="block font-medium">{{ $rate->name }}</span>
                                         <span class="block text-sm tabular-nums text-base-content/70">₱ {{ number_format($rate->price, 2) }} per trip</span>
+                                        @if ($rate->note) <span class="block text-sm text-base-content/70">{{ $rate->note }}</span> @endif
                                     </label>
 
                                     {{-- Stepper. Without JavaScript the two buttons stay hidden and the number is typed. --}}
@@ -52,12 +60,12 @@
                                             class="grid size-11 place-items-center rounded-l-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14" /></svg>
                                         </button>
-                                        <input id="cargo-{{ $rate->id }}" type="number" inputmode="numeric" name="cargo[{{ $rate->id }}][quantity]" min="0" max="{{ $cargoPerRate }}"
+                                        <input id="cargo-{{ $rate->id }}" type="number" inputmode="numeric" name="cargo[{{ $rate->id }}][quantity]" min="0" max="{{ $rate->most() }}"
                                             value="{{ $cargoOld[$rate->id] ?? 0 }}" x-model.number="q[{{ $rate->id }}]"
                                             x-bind:class="q[{{ $rate->id }}] > 0 && 'text-primary'"
                                             class="h-11 w-10 bg-transparent text-center font-display text-lg font-bold tabular-nums outline-none [appearance:textfield] focus-visible:bg-base-200 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none">
                                         <button type="button" x-show="true" style="display: none" aria-label="One more: {{ $rate->name }}"
-                                            x-on:click="q[{{ $rate->id }}] = (+q[{{ $rate->id }}] || 0) + 1" x-bind:disabled="q[{{ $rate->id }}] >= {{ $cargoPerRate }} || total >= {{ $cargoPerBooking }}"
+                                            x-on:click="q[{{ $rate->id }}] = (+q[{{ $rate->id }}] || 0) + 1" x-bind:disabled="q[{{ $rate->id }}] >= {{ $rate->most() }} || total >= {{ $cargoPerBooking }}"
                                             class="grid size-11 place-items-center rounded-r-[0.6rem] transition duration-150 ease-out enabled:hover:bg-base-200 enabled:active:scale-90 disabled:opacity-25 motion-reduce:transform-none motion-reduce:transition-none">
                                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" class="size-4" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4.5v15m7.5-7.5h-15" /></svg>
                                         </button>
@@ -65,25 +73,43 @@
                                 </div>
 
                                 <label x-show="q[{{ $rate->id }}] > 0" class="mt-3 block">
-                                    <span class="sr-only">{{ $category === 'vehicle' ? 'Plate number' : 'Description' }} for {{ $rate->name }}</span>
+                                    <span class="sr-only">{{ $rate->needsPlate() ? 'Plate number' : 'Description' }} for {{ $rate->name }}</span>
                                     <input type="text" name="cargo[{{ $rate->id }}][details]" maxlength="120" value="{{ old("cargo.{$rate->id}.details") }}"
-                                        placeholder="{{ $category === 'vehicle' ? 'Plate number, e.g. ABC 1234' : 'What is it? (optional)' }}"
-                                        @if ($category === 'vehicle') x-bind:required="q[{{ $rate->id }}] > 0" @endif
+                                        placeholder="{{ $rate->needsPlate() ? 'Plate number, e.g. ABC 1234' : 'What is it? (optional)' }}"
+                                        @if ($rate->needsPlate()) x-bind:required="q[{{ $rate->id }}] > 0" @endif
                                         class="w-full rounded-xl border bg-base-200 px-3 py-2.5 text-sm outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none {{ $errors->has("cargo.{$rate->id}.details") ? 'border-error' : 'border-base-300' }}">
                                     @error("cargo.{$rate->id}.details")
                                         <span class="mt-1 block text-sm text-error">{{ $message }}</span>
                                     @enderror
                                 </label>
+                                @if ($category === 'cargo' && \App\Models\CargoRate::hasLimits())
+                                    <label x-show="q[{{ $rate->id }}] > 0" class="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-sm">
+                                        <span>Total weight in kg, if you know it<span class="sr-only"> for {{ $rate->name }}</span></span>
+                                        <input type="text" inputmode="numeric" name="cargo[{{ $rate->id }}][kg]" maxlength="6" pattern="[0-9]*" value="{{ old("cargo.{$rate->id}.kg") }}"
+                                            @if ($rate->weight_kg) x-bind:placeholder="(+q[{{ $rate->id }}] || 1) * {{ $rate->weight_kg }}" @endif
+                                            class="w-28 rounded-xl border bg-base-200 px-3 py-2.5 text-right tabular-nums outline-none transition-colors duration-150 ease-out placeholder:text-base-content/50 focus:border-primary focus:bg-base-100 motion-reduce:transition-none {{ $errors->has("cargo.{$rate->id}.kg") ? 'border-error' : 'border-base-300' }}">
+                                        @error("cargo.{$rate->id}.kg")
+                                            <span class="block w-full text-error">{{ $message }}</span>
+                                        @enderror
+                                    </label>
+                                @endif
                             </li>
                         @endforeach
                     </ul>
+                    @endforeach
                 </fieldset>
             @endforeach
 
             <p class="text-sm text-base-content/70 lg:col-span-2">
-                Up to {{ $cargoPerRate }} of each and {{ $cargoPerBooking }} items per booking. Every vehicle needs its plate number.
+                Up to {{ $cargoPerBooking }} items in one booking.
                 On a round trip they travel, and are charged, both ways.
             </p>
         </div>
     </details>
+@elseif (\App\Models\CargoRate::ready())
+    {{-- No rate on sale yet: say where to go instead of hiding the question --}}
+    <p class="rounded-2xl border border-base-300 bg-base-100 p-4 sm:p-5">
+        <span class="block font-display text-lg font-bold leading-tight">Bringing a vehicle or cargo?</span>
+        <span class="block text-sm text-base-content/70">It cannot be booked online yet. Ask at the port ticket counter.</span>
+    </p>
 @endif
