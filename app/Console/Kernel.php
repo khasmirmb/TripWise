@@ -13,7 +13,10 @@ class Kernel extends ConsoleKernel
     protected function schedule(Schedule $schedule): void
     {
         // $schedule->command('inspire')->hourly();
-        $schedule->command('app:notify-users')->everyMinute()->withoutOverlapping(); //  This will notify user if their trip is coming
+        // A run killed half way (laptop closed) frees its overlap lock after 10 minutes, not the default 24 hours
+        $schedule->command('app:notify-users')->everyMinute()->withoutOverlapping(10); //  This will notify user if their trip is coming
+        $schedule->command('app:expire-bookings')->everyFiveMinutes()->withoutOverlapping(10);
+        $schedule->command('app:complete-sailings')->everyFiveMinutes()->withoutOverlapping(10);
     }
     
     /**

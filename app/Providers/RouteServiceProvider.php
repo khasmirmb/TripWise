@@ -30,6 +30,20 @@ class RouteServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });
 
+        // Named, so each limit counts on its own: plain throttle:x,y shares one counter per visitor
+        RateLimiter::for('lookup', fn (Request $request) => Limit::perMinute(30)->by('lookup|' . $request->ip()));
+        RateLimiter::for('checkout', fn (Request $request) => [
+            Limit::perMinute(10)->by('checkout|' . $request->ip()),
+            Limit::perHour(30)->by('checkout-hour|' . $request->ip()),
+        ]);
+        // One open seat map asks 30 times a minute; a family or an office shares one address
+        RateLimiter::for('seats-live', fn (Request $request) => Limit::perMinute(600)->by('seats-live|' . $request->ip()));
+        // Reading an ID keeps the server busy for seconds
+        RateLimiter::for('id-check', fn (Request $request) => [
+            Limit::perMinute(10)->by('id-check|' . $request->ip()),
+            Limit::perDay(100)->by('id-check-day|' . $request->ip()),
+        ]);
+
         $this->routes(function () {
             Route::middleware('api')
                 ->prefix('api')

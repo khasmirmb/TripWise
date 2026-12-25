@@ -15,17 +15,20 @@ class CargoRates extends Seeder
     public function run(): void
     {
         $rates = [
-            ['vehicle', 'Motorcycle', 350],
-            ['vehicle', 'Car / sedan', 1500],
-            ['vehicle', 'SUV / van / pickup', 2000],
-            ['vehicle', 'Light truck', 3500],
-            ['cargo', 'Box or parcel (up to 20 kg)', 150],
-            ['cargo', 'Sack (up to 50 kg)', 200],
-            ['cargo', 'Appliance or large item', 500],
+            // category, name, price, deck spaces, kg per piece
+            ['vehicle', 'Motorcycle', 350, 0.5, 150],
+            ['vehicle', 'Tricycle', 700, 0.75, 350],
+            ['vehicle', 'Car / sedan', 1500, 1, 1500],
+            ['vehicle', 'SUV / van / pickup', 2000, 1, 2200],
+            ['vehicle', 'Light truck', 3500, 2, 6000],
+            ['cargo', 'Box or parcel (up to 20 kg)', 150, 0, 20],
+            ['cargo', 'Sack (up to 50 kg)', 200, 0, 50],
+            ['cargo', 'Appliance or large item', 500, 0, 80],
         ];
 
-        foreach ($rates as [$category, $name, $price]) {
-            CargoRate::firstOrCreate(['name' => $name], ['category' => $category, 'price' => $price]);
+        foreach ($rates as [$category, $name, $price, $spaces, $kg]) {
+            CargoRate::firstOrCreate(['name' => $name], ['category' => $category, 'price' => $price]
+                + (CargoRate::hasLimits() ? ['deck_spaces' => $spaces, 'weight_kg' => $kg] : []));
         }
     }
 }
