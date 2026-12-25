@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Booking;
+use App\Models\Payment;
 use App\Models\Seat;
 use App\Services\PaymentGateway;
 use Illuminate\Http\Request;
@@ -14,7 +15,7 @@ class PaymentMethod extends Controller
     private const FORM_KEYS = [
         'ret_total', 'totalDiscount', 'dep_total', 'total_amount', 'service_charge',
         'contactPerson', 'passengers', 'trip_type', 'origin', 'destination', 'passenger',
-        'depart_date', 'return_date', 'dep_sched_type', 'dep_sched_price', 'ret_sched_type', 'ret_sched_price', 'cargo',
+        'depart_date', 'return_date', 'dep_sched_type', 'dep_sched_price', 'ret_sched_type', 'ret_sched_price', 'dep_classes', 'ret_classes', 'cargo', 'id_checks',
     ];
 
     /**
@@ -24,6 +25,9 @@ class PaymentMethod extends Controller
     {
         if (! $trip = $this->tripFromSession()) {
             return redirect()->route('booking.search.show');
+        }
+        if ($trip['payment']->payment_method !== 'Otc') {
+            return redirect()->route('booking.online'); // not to be paid at the port
         }
 
         $request->session()->forget(self::FORM_KEYS);
@@ -43,7 +47,7 @@ class PaymentMethod extends Controller
 
         $event = json_decode($payload);
 
-        if (($event->type ?? '') === 'checkout.paid' && isset($event->data)) {
+        if (($event->type ?? '') === 'checkout.paid' && is_object($event->data ?? null)) {
             PaymentGateway::settle($event->data);
         }
 
@@ -60,11 +64,21 @@ class PaymentMethod extends Controller
 
         // Normally the webhook has settled it already; this covers a late webhook.
         if (! $checkout || ! PaymentGateway::settle($checkout)) {
+            if (($checkout->status ?? '') === 'paid') {
+                return $this->refundNotice($checkout->payment_id);
+            }
+
             return redirect()->route('booking.payment.show')
                 ->withErrors(['payment_method' => 'Your payment has not been completed yet.']);
         }
 
         return redirect()->route('booking.online');
+    }
+
+    /** Paid, but the trip could not be given (see PaymentGateway::settle). Not back to the payment page: they would pay again. */
+    private function refundNotice(string $reference)
+    {
+        return redirect()->route('booking.manage.show')->with('error', "We received your payment, but this trip can no longer be booked, so you do not have a ticket. We owe you a refund: contact us and quote payment reference {$reference}.");
     }
 
     /**
@@ -75,6 +89,9 @@ class PaymentMethod extends Controller
         if (! $trip = $this->tripFromSession()) {
             return redirect()->route('booking.search.show');
         }
+        if ($trip['payment']->payment_status === Payment::REFUND_DUE) {
+            return $this->refundNotice($trip['payment']->paymongo_id);
+        }
         if ($trip['payment']->payment_status !== 'Paid') {
             return redirect()->route('booking.payment.show');
         }
@@ -83,7 +100,7 @@ class PaymentMethod extends Controller
 
         $seats = fn (?Booking $booking) => $booking
             ? Seat::where('schedule_id', $booking->schedule_id)
-                ->where('class', $booking->passengers->first()?->accommodation)
+                ->whereIn('class', $booking->passengers->pluck('accommodation'))
                 ->get()
             : null;
 

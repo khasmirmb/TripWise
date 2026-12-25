@@ -1,8 +1,8 @@
 {{-- The pay desk: method keys on top, the receipt they print underneath.
-     $amount, $method, $charge, $names, $money and $ink come from booking/payment.blade.php, whose <main> holds the payDesk state --}}
+     $amount, $method, $charge, $names, $money, $payBy and $ink come from booking/payment.blade.php, whose <main> holds the payDesk state --}}
 @php
     $percent = fn ($rate) => rtrim(rtrim(number_format($rate * 100, 2), '0'), '.') . '%';
-    $methods = collect($names)->map(fn ($name, $value) => [$name, $value === 'counter' ? 'Pay at the port ticket office, no service charge' : '+ ' . $percent($fees[$value] ?? 0)])->all();
+    $methods = collect($names)->map(fn ($name, $value) => [$name, $value === 'counter' ? 'Pay at the port ticket office by ' . $payBy :'+ ' . $percent($fees[$value] ?? 0)])->all();
     $each = $count_passenger ? ' × ' . $count_passenger : '';
     $notch = 'absolute -top-3 size-6 rounded-full border border-base-300 bg-base-200';
 @endphp
@@ -19,19 +19,9 @@
     </div>
 
     <div class="px-5 pb-7 pt-6 sm:px-7">
-        @if ($errors->any())
-            <div role="alert" class="mb-5 rounded-xl border-2 border-error px-4 py-3 font-medium text-error">
-                <ul class="space-y-1">
-                    @foreach ($errors->all() as $error)
-                        <li>{{ $error }}</li>
-                    @endforeach
-                </ul>
-            </div>
-        @endif
-
         <fieldset>
             <legend class="font-display text-2xl font-bold tracking-tight">How will you pay?</legend>
-            <p class="mb-4 mt-1 text-sm text-base-content/70">Online methods add a small service charge.</p>
+            <p class="mb-4 mt-1 text-sm text-base-content/70">{{ isset($names['counter']) ? (count($names) > 1 ? 'Online methods add a small service charge. The counter does not.' : 'There is no service charge at the counter.') : 'Each method adds a small service charge.' }}</p>
             @include('layouts.payment-methods', ['methods' => $methods, 'selected' => $method])
         </fieldset>
     </div>
@@ -54,16 +44,22 @@
             @endif
             @if ($cargo_total > 0)
                 <div class="flex items-baseline justify-between gap-4">
-                    <dt class="text-base-content/70">Vehicles and cargo</dt>
+                    <dt class="text-base-content/70">Vehicles and cargo{{ is_null($return_date) ? '' : ', both ways' }}</dt>
                     <dd class="font-semibold tabular-nums">{{ $money($cargo_total) }}</dd>
                 </div>
             @endif
-            @if ($totalDiscount > 0)
+            @foreach ($discounts as $line => $saved)
                 <div class="flex items-baseline justify-between gap-4">
-                    <dt class="text-base-content/70">Discount</dt>
-                    <dd class="font-semibold tabular-nums">- {{ $money($totalDiscount) }}</dd>
+                    <dt class="min-w-0 break-words text-base-content/70">{{ $line }}</dt>
+                    <dd class="whitespace-nowrap font-semibold tabular-nums text-success">- {{ $money($saved) }}</dd>
                 </div>
-            @endif
+            @endforeach
+            @foreach ($waiting as $line => $back)
+                <div class="flex items-baseline justify-between gap-4">
+                    <dt class="min-w-0 break-words text-base-content/70">{{ $line }}: our staff is checking the ID. Regular fare for now</dt>
+                    <dd class="whitespace-nowrap text-right text-sm font-medium">{{ $money($back) }}<span class="block text-base-content/70">back if approved</span></dd>
+                </div>
+            @endforeach
             <div x-ref="charge" class="flex items-baseline justify-between gap-4">
                 <dt class="text-base-content/70">
                     Service charge<span x-show="online" x-text="', ' + name + ' ' + percent(rate)" @if ($method === 'counter') style="display: none" @endif>, {{ $names[$method] }} {{ $percent($fees[$method] ?? 0) }}</span>
@@ -81,17 +77,24 @@
             </p>
         </div>
 
+        {{-- How long the seats wait for the money (Booking::heldUntil) --}}
+        <div class="mt-5 flex items-start gap-3 rounded-2xl bg-base-200 p-4 text-sm">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6 shrink-0 text-primary" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
+            <p x-show="! online" @if ($method !== 'counter') style="display: none" @endif>
+                <strong class="block font-display text-base font-bold leading-snug">Pay at the port by {{ $payBy }}</strong>
+                Your booking is saved as Pending and your seats are held until then. If it is still unpaid, the seats are released for others to book.
+            </p>
+            <p x-show="online" @if ($method === 'counter') style="display: none" @endif>
+                <strong class="block font-display text-base font-bold leading-snug">Pay within {{ \App\Models\Booking::inWords(\App\Models\Booking::holdMinutes()) }}</strong>
+                The <span x-text="name">{{ $names[$method] }}</span> payment page is next. Your seats are held while you pay, and released if the payment does not go through in time.
+            </p>
+        </div>
+
+        @include('booking.partials.seats-live', ['form' => 'payment-form'])
+
         <button type="submit" :aria-busy="sending" class="{{ $ink }} mt-6 hidden min-h-14 w-[calc(100%-4px)] text-lg lg:flex">
             <span x-text="sending ? 'Saving your booking' : (online ? 'Continue to ' + name : 'Confirm booking')">{{ $method === 'counter' ? 'Confirm booking' : 'Continue to ' . $names[$method] }}</span>
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3" /></svg>
         </button>
-
-        <p class="mt-5 text-sm text-base-content/70 lg:mt-6" x-text="online
-            ? 'Next is the ' + name + ' payment page. Your booking is confirmed as soon as the payment goes through.'
-            : 'Your booking is saved as pending. Pay at the port ticket office to confirm it, then choose your seats.'">
-            {{ $method === 'counter'
-                ? 'Your booking is saved as pending. Pay at the port ticket office to confirm it, then choose your seats.'
-                : 'Next is the ' . $names[$method] . ' payment page. Your booking is confirmed as soon as the payment goes through.' }}
-        </p>
     </div>
 </form>

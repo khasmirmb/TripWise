@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Booking;
 use App\Services\PaymentGateway;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -16,16 +17,27 @@ class DemoGatewayController extends Controller
 {
     public function show(string $checkout)
     {
-        return view('booking.demo-gateway', ['checkout' => PaymentGateway::retrieve($checkout) ?? abort(404)]);
+        $session = PaymentGateway::retrieve($checkout) ?? abort(404);
+
+        // A new booking holds its places while it is unpaid; a rebooking has places already
+        $held = $session->status !== 'paid' && $session->metadata->type === 'booking'
+            ? Booking::with('payment', 'schedule')->where('payment_id', $session->metadata->payment_id)->where('status', 'Pending')->get()->map->heldUntil()->min()
+            : null;
+
+        return view('booking.demo-gateway', ['checkout' => $session, 'held' => $held]);
     }
 
     public function pay(Request $request, string $checkout)
     {
-        $session = PaymentGateway::retrieve($checkout) ?? abort(404);
+        if (! $session = PaymentGateway::retrieve($checkout)) {
+            return redirect()->route('booking.payment.show')
+                ->withErrors(['payment_method' => 'That checkout has expired or was cancelled. Nothing was charged.']);
+        }
 
         if ($session->status !== 'paid') {
             $session->status = 'paid';
-            $session->payment_id = 'pay_' . Str::random(24);
+            // One id per checkout, so two clicks that land together are still one payment
+            $session->payment_id = 'pay_' . Str::after($session->id, 'cs_');
             $session->paid_at = time();
             Cache::put("checkout:{$session->id}", $session, now()->addDay());
         }
