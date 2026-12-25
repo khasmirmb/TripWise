@@ -13,10 +13,9 @@
     class="overflow-hidden rounded-3xl border border-base-300 bg-base-100 text-base-content">
     <style>
         @media (prefers-reduced-motion: no-preference) {
-            .flap { animation: flap .45s cubic-bezier(.2, .7, .3, 1) both; transform-origin: 50% 0; }
+            /* The tiles flip when the row is pointed at, never by themselves */
+            .group:hover .flap { animation: flap .45s cubic-bezier(.2, .7, .3, 1) both; transform-origin: 50% 0; }
             @keyframes flap { from { transform: perspective(12rem) rotateX(-88deg); opacity: .2 } to { transform: none; opacity: 1 } }
-            .bob { animation: bob 2.4s ease-in-out infinite; }
-            @keyframes bob { 50% { transform: translateY(-2px) rotate(-3deg) } }
         }
     </style>
 
@@ -56,11 +55,14 @@
             $arrives = $board::at($sailing->arrival_date ?: $sailing->departure_date, $sailing->arrival_time);
             $minutes = max(0, (int) $now->diffInMinutes($departs, false));
             $seats = $seatsLeft[$sailing->id] ?? [];
-            $label = $board::status($departs, $now);
+            $label = $board::status($sailing, $now);
+            // From when each state holds, so the board turns over between two refreshes
+            $steps = $sailing->timeline();
+            $states = [[$steps['checkin'], 'Check-in open'], [$steps['boarding'], 'Boarding'], [$steps['closes'], 'Boarding closed'], [$departs, 'Sailed']];
             $route = $place($sailing->departure_port) . ' to ' . $place($sailing->arrival_port);
         @endphp
         <li wire:key="sailing-{{ $sailing->id }}" class="group"
-            x-data="{ open: false, departs: {{ $departs->getTimestampMs() }}, asked: false }"
+            x-data="{ open: false, departs: {{ $departs->getTimestampMs() }}, asked: false, states: @js(array_map(fn ($state) => [$state[0]->getTimestampMs(), $state[1]], $states)), get state() { return this.states.filter(([from]) => from <= this.now).pop()?.[1] } }"
             x-effect="if (departs <= now && ! asked) { asked = true; $wire.$refresh() }">
             <div class="grid grid-cols-2 items-center gap-x-4 gap-y-5 px-5 py-6 lg:grid-cols-[9rem_minmax(0,1.25fr)_minmax(0,1fr)_12.5rem_8.5rem_auto] lg:gap-x-7 lg:px-8">
 
@@ -95,7 +97,7 @@
                         <span class="absolute right-0 top-1/2 size-2.5 -translate-y-1/2 rounded-full border-2 border-base-content bg-base-100"></span>
                         <span class="absolute left-4 top-0 transition-[left] duration-[1600ms] ease-in-out group-hover:left-[calc(100%-2.5rem)] motion-reduce:transition-none"
                             :style="open ? 'left: calc(100% - 2.5rem)' : ''">
-                            <svg class="size-6 bg-base-100 @if ($label === 'Boarding soon') bob @endif" :class="departs - now < 3600000 && 'bob'" viewBox="0 0 24 24" fill="currentColor">
+                            <svg class="size-6 bg-base-100" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M2.5 15h19l-2.3 4.3a1.5 1.5 0 0 1-1.3.7H6.1a1.5 1.5 0 0 1-1.3-.7L2.5 15Z" />
                                 <path d="M6 10h12a1 1 0 0 1 1 1v2.5H5V11a1 1 0 0 1 1-1Z" />
                                 <path d="M9 6h5.5a1 1 0 0 1 1 1v1.5H8V7a1 1 0 0 1 1-1Z" />
@@ -104,13 +106,13 @@
                         </span>
                     </div>
                     @if ($arrives->gt($departs))
-                    <p class="mt-1 text-sm text-base-content/60">{{ $board::duration($departs->diffInMinutes($arrives)) }} crossing, arrives {{ $arrives->format('g:i A') }}</p>
+                    <p class="mt-1 text-sm text-base-content/60">{{ $board::duration($departs->diffInMinutes($arrives)) }}, arrives {{ $arrives->format('g:i A') }}</p>
                     @endif
                 </div>
 
                 {{-- Vessel --}}
                 <div class="order-4 flex min-w-0 items-center gap-3 lg:order-3">
-                    <img src="{{ asset('ferries/' . ($ferry->image ?: 'default.png')) }}" alt="" class="size-12 shrink-0 rounded-xl object-cover" loading="lazy">
+                    <img src="{{ asset('ferries/' . ($ferry->image ?: 'default.png')) }}" alt="" class="size-10 shrink-0 rounded-xl object-cover sm:size-12" loading="lazy">
                     <div class="min-w-0">
                         <p class="truncate font-semibold">{{ $ferry->name }}</p>
                         <p class="truncate text-sm text-base-content/60">Trip {{ $sailing->schedule_number }}</p>
@@ -120,8 +122,8 @@
                 {{-- Live status: label from the timetable, countdown ticked by the browser --}}
                 <div class="order-2 text-right lg:order-4 lg:text-left">
                     <p class="flex items-center justify-end gap-2 font-semibold lg:justify-start">
-                        <span class="size-2 shrink-0 rounded-full motion-safe:animate-pulse" style="background:#f2b705{{ $label === 'Boarding soon' ? '' : ';display:none' }}" x-show="departs > now && departs - now < 3600000" aria-hidden="true"></span>
-                        <span data-label="{{ $label }}" x-text="departs <= now ? 'Sailed' : (departs - now < 3600000 ? 'Boarding soon' : $el.dataset.label)">{{ $label }}</span>
+                        <span class="size-2 shrink-0 rounded-full" style="background:#f2b705{{ $label === 'Boarding' ? '' : ';display:none' }}" x-show="state === 'Boarding'" aria-hidden="true"></span>
+                        <span data-label="{{ $label }}" x-text="state ?? $el.dataset.label">{{ $label }}</span>
                     </p>
                     <p class="mt-0.5 text-sm tabular-nums text-base-content/60" wire:ignore x-text="departs > now ? 'in ' + countdown(departs - now) : ''">in {{ $board::duration($minutes) }}</p>
                     {{-- Fills over the 12 hours before departure --}}
@@ -135,7 +137,7 @@
                     @if ($ferry->fares->isNotEmpty())
                     <p class="text-sm text-base-content/60">from</p>
                     <p class="font-display text-xl font-bold tabular-nums leading-tight">₱ {{ number_format($ferry->fares->min('price'), 2) }}</p>
-                    <p class="mt-0.5 text-sm text-base-content/60">{{ collect($seats)->sum('left') }} seats left</p>
+                    <p class="mt-0.5 text-sm text-base-content/60">{{ ($free = array_sum($seats)) ? $free . ' ' . Str::plural('seat', $free) . ' left' : 'Sold out' }}</p>
                     @endif
                 </div>
 
@@ -154,19 +156,19 @@
             <div id="sailing-{{ $sailing->id }}-classes" x-show="open" x-collapse x-cloak>
                 <div class="grid gap-x-10 gap-y-6 border-t border-dashed border-base-content/15 bg-base-content/5 px-5 py-6 sm:grid-cols-2 lg:px-8">
                     @forelse ($ferry->fares as $fare)
-                    @php $seat = $seats[$fare->type] ?? ['left' => 0, 'of' => 0]; @endphp
+                    @php $free = $seats[$fare->type] ?? 0; @endphp
                     <div>
                         <div class="flex items-baseline justify-between gap-4">
                             <h3 class="font-display text-lg font-bold">{{ $fare->type }}</h3>
                             <p class="font-display text-lg font-bold tabular-nums">₱ {{ number_format($fare->price, 2) }}</p>
                         </div>
                         <div class="mt-3 flex flex-wrap gap-1" aria-hidden="true">
-                            @for ($i = 0; $i < $seat['of']; $i++)
-                            <span class="size-2.5 rounded-[3px] {{ $i < $seat['left'] ? 'bg-base-content' : 'border border-base-content/40' }}"></span>
+                            @for ($i = 0; $i < $fare->seats; $i++)
+                            <span class="size-2.5 rounded-[3px] {{ $i < $free ? 'bg-base-content' : 'border border-base-content/40' }}"></span>
                             @endfor
                         </div>
                         <p class="mt-2 text-sm text-base-content/70">
-                            @if ($seat['left'] > 0) {{ $seat['left'] }} of {{ $seat['of'] }} seats left @else Sold out @endif
+                            @if ($free > 0) {{ $free }} of {{ $fare->seats }} seats left @else Sold out @endif
                         </p>
                     </div>
                     @empty

@@ -12,8 +12,11 @@
         ['Feedback', 'Feedback about the site', 'What worked, what did not, and on which page.', null],
         ['Something else', '', 'Write the subject yourself, then tell us what you need.', null],
     ];
-    $line = 'w-full border-0 border-b-2 bg-transparent px-0 py-2 text-lg transition-colors duration-150 placeholder:text-base-content/35 hover:border-base-content/50 focus:border-primary focus:outline-none focus:ring-0';
-    $photo = 'Great Santa Cruz Island and Zamboanga City, seen from the Basilan Strait';
+    $line = 'w-full border-0 border-b-2 bg-transparent px-0 py-2 text-lg transition-colors duration-150 placeholder:text-base-content/60 hover:border-base-content/50 focus:border-primary focus:outline-none focus:ring-0';
+    // The caption describes the picture the site came with; a photo set under Settings shows without one
+    $photo = \App\Models\Setting::get('contact_photo') === \App\Models\Setting::field('contact_photo')['default']
+        ? 'Great Santa Cruz Island and Zamboanga City, seen from the Basilan Strait' : '';
+    $photoUrl = \App\Models\Setting::photo('contact_photo');
 @endphp
 @include('partials.header')
 
@@ -38,7 +41,7 @@
         <p class="mt-4 max-w-xl text-lg text-base-content/70">It is with our team now. We reply by email, to the address you gave us.</p>
 
         <figure class="arrive relative mt-10 overflow-hidden rounded-3xl border border-base-300 [box-shadow:8px_8px_0_0_oklch(var(--b3))] lg:-rotate-1">
-            <img src="{{ asset('images/bg-booking.jpg') }}" alt="{{ $photo }}" class="aspect-[4/3] w-full object-cover sm:aspect-[16/9]">
+            <img src="{{ $photoUrl }}" alt="{{ $photo }}" class="aspect-[4/3] w-full object-cover sm:aspect-[16/9]">
             <div class="absolute inset-0 bg-black/45"></div>
             <div class="postmark absolute right-5 top-5 flex -rotate-12 items-center sm:right-10 sm:top-10" role="status">
                 <span class="flex size-28 flex-col items-center justify-center rounded-full border-[3px] border-white text-center text-white sm:size-36">
@@ -105,7 +108,7 @@
                 <div class="relative transition-transform duration-700 ease-out [transform-style:preserve-3d] motion-reduce:transition-none"
                     :class="flipped && '[transform:rotateY(180deg)]'">
 
-                    <form action="{{ route('send.message') }}" method="POST" @submit="sending = true" :inert="flipped"
+                    <form action="{{ route('send.message') }}" method="POST" @submit="sending = true" @pageshow.window="sending = false" :inert="flipped"
                         class="relative grid rounded-3xl border border-base-300 bg-base-100 [backface-visibility:hidden] [box-shadow:8px_8px_0_0_oklch(var(--b3))] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]">
                         @csrf
 
@@ -122,14 +125,14 @@
                             <textarea id="contact-message" x-ref="message" name="message" x-model="message" @blur="seen.message = true" rows="7" maxlength="5000" required
                                 placeholder="Dear TripWise," aria-describedby="message-count"
                                 @error('message') aria-invalid="true" @enderror
-                                class="mt-2 block w-full resize-y rounded-xl border-2 bg-base-100 p-4 text-lg leading-relaxed transition-colors duration-150 placeholder:text-base-content/35 hover:border-base-content/50 focus:border-primary focus:outline-none focus:ring-0 @error('message') border-error @else border-base-300 @enderror">{{ old('message') }}</textarea>
+                                class="mt-2 block w-full resize-y rounded-xl border-2 bg-base-100 p-4 text-lg leading-relaxed transition-colors duration-150 placeholder:text-base-content/60 hover:border-base-content/50 focus:border-primary focus:outline-none focus:ring-0 @error('message') border-error @else border-base-300 @enderror">{{ old('message') }}</textarea>
                             <div class="mt-2 flex items-start justify-between gap-4 text-sm">
                                 <div>
                                     @error('message') <p class="text-error">{{ $message }}</p> @enderror
                                     <p class="text-error" x-cloak x-show="seen.message && ! message.trim()">Write a few words so we know how to help.</p>
                                 </div>
                                 {{-- Live count; the bar fills as the 5,000 characters are used --}}
-                                <p id="message-count" class="ml-auto flex shrink-0 items-center gap-2 tabular-nums" :class="message.length > 4500 ? 'font-semibold text-warning' : 'text-base-content/60'">
+                                <p id="message-count" class="ml-auto flex shrink-0 items-center gap-2 tabular-nums" :class="message.length > 4500 ? 'font-semibold text-base-content' : 'text-base-content/60'">
                                     <span class="h-1.5 w-16 overflow-hidden rounded-full bg-base-300" aria-hidden="true"><span class="block h-full origin-left bg-current transition-transform duration-150" :style="`transform:scaleX(${Math.min(1, message.length / 5000)})`" style="transform:scaleX(0)"></span></span>
                                     <span><span x-text="message.length.toLocaleString()">0</span> / 5,000</span>
                                 </p>
@@ -178,8 +181,10 @@
 
                     {{-- Picture side --}}
                     <figure class="absolute inset-0 overflow-hidden rounded-3xl border border-base-300 [backface-visibility:hidden] [transform:rotateY(180deg)]" x-cloak :aria-hidden="! flipped">
-                        <img src="{{ asset('images/bg-booking.jpg') }}" alt="{{ $photo }}" class="size-full object-cover" loading="lazy">
-                        <figcaption class="absolute inset-x-0 bottom-0 bg-black/45 px-6 py-4 text-white sm:px-10">{{ $photo }}.</figcaption>
+                        <img src="{{ $photoUrl }}" alt="{{ $photo }}" class="size-full object-cover" loading="lazy">
+                        @if ($photo)
+                        <figcaption class="absolute inset-x-0 bottom-0 bg-black/60 px-6 py-4 text-white sm:px-10">{{ $photo }}.</figcaption>
+                        @endif
                     </figure>
                 </div>
             </div>
@@ -199,6 +204,13 @@
                 @endif
             </div>
         </div>
+        @endif
+
+        @if (collect(['contact_email', 'contact_phone', 'contact_address', 'office_hours'])->contains(fn ($key) => \App\Models\Setting::get($key) !== ''))
+        <section class="mt-14 border-t border-base-300 pt-8" aria-labelledby="reach-us">
+            <h2 id="reach-us" class="font-display text-3xl font-extrabold tracking-tight">Other ways to reach us</h2>
+            @include('partials.contact-details', ['class' => 'mt-4 text-lg'])
+        </section>
         @endif
     </div>
 </main>

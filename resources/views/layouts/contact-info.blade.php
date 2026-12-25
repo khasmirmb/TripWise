@@ -12,7 +12,7 @@
     $saved = session('contactPerson', []);
     $saved = ['contact-person' => $saved['name'] ?? '', 'confirm-email' => $saved['email'] ?? ''] + $saved;
 @endphp
-<div class="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+<div class="grid gap-x-4 gap-y-1 sm:grid-cols-2">
     @foreach ($contactFields as [$name, $label, $type, $wide, $attributes, $whenEmpty, $whenMalformed])
         <div data-field @error($name) data-invalid @enderror class="group/field {{ $wide ? 'sm:col-span-2' : '' }}">
             <label class="{{ $field }}">

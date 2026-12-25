@@ -2,11 +2,8 @@
 
 namespace App\Livewire;
 
-use App\Models\Passenger;
 use App\Models\Schedules;
-use App\Models\Seat;
 use Carbon\Carbon;
-use Illuminate\Support\Collection;
 use Livewire\Component;
 
 // The home page departures board. It polls, so a ferry drops off the list when it leaves.
@@ -22,11 +19,14 @@ class NextSailings extends Component
     }
 
     /** The board's status line. Only what the timetable supports: no "delayed", no "on time". */
-    public static function status(Carbon $departs, Carbon $now): string
+    public static function status(Schedules $sailing, Carbon $now): string
     {
+        $departs = $sailing->departsAt();
+        $stage = $sailing->stage($now);
+
         return match (true) {
-            $departs->lte($now) => 'Sailed',
-            $now->diffInMinutes($departs) < 60 => 'Boarding soon',
+            $stage === 'Departed' => 'Sailed',
+            $stage !== 'Scheduled' => $stage,
             $departs->isSameDay($now) => 'Leaves today',
             $departs->isSameDay($now->copy()->addDay()) => 'Leaves tomorrow',
             default => 'Leaves ' . $departs->format('D, M j'),
@@ -45,61 +45,18 @@ class NextSailings extends Component
         };
     }
 
-    /**
-     * Seats still for sale as [schedule id][class] => ['left' => n, 'of' => n].
-     * Same sum as SailingPicker::seatsLeft, so the board never promises a seat the next page refuses:
-     * the fare's seats, minus booked seats, minus paid passengers who have not picked a seat yet.
-     */
-    private function seatsLeft(Collection $sailings): array
-    {
-        $ids = $sailings->pluck('id');
-
-        $booked = Seat::whereIn('schedule_id', $ids)
-            ->where('seat_status', 'booked')
-            ->selectRaw('schedule_id, class, count(*) as taken')
-            ->groupBy('schedule_id', 'class')
-            ->toBase()->get();
-
-        $unseated = Passenger::join('bookings', 'bookings.id', '=', 'passengers.booking_id')
-            ->whereIn('bookings.schedule_id', $ids)
-            ->where('bookings.status', 'Paid')
-            ->whereNull('passengers.seat_id')
-            ->selectRaw('bookings.schedule_id, passengers.accommodation as class, count(*) as taken')
-            ->groupBy('bookings.schedule_id', 'passengers.accommodation')
-            ->toBase()->get();
-
-        $taken = [];
-
-        foreach ($booked->concat($unseated) as $row) {
-            $taken[$row->schedule_id][$row->class] = ($taken[$row->schedule_id][$row->class] ?? 0) + $row->taken;
-        }
-
-        $left = [];
-
-        foreach ($sailings as $sailing) {
-            foreach ($sailing->ferries->fares as $fare) {
-                $left[$sailing->id][$fare->type] = [
-                    'left' => max(0, $fare->seats - ($taken[$sailing->id][$fare->type] ?? 0)),
-                    'of' => $fare->seats,
-                ];
-            }
-        }
-
-        return $left;
-    }
-
     public function render()
     {
-        $origins = Schedules::upcoming()->reorder()->distinct()->orderBy('departure_port')->pluck('departure_port');
+        $origins = Schedules::openOnline()->reorder()->distinct()->orderBy('departure_port')->pluck('departure_port');
 
-        $sailings = Schedules::with('ferries.fares')->upcoming()
+        $sailings = Schedules::with('ferries.fares')->openOnline()
             ->when($origins->contains($this->from), fn ($q) => $q->where('departure_port', $this->from))
             ->limit(6)->get();
 
         return view('livewire.next-sailings', [
             'origins' => $origins,
             'sailings' => $sailings,
-            'seatsLeft' => $this->seatsLeft($sailings),
+            'seatsLeft' => Schedules::seatsLeft($sailings),
             'now' => Carbon::now('Asia/Manila'),
         ]);
     }

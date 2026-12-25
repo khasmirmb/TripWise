@@ -1,12 +1,11 @@
-{{-- Back-office home of both roles: "today at the harbour". The dashboard component renders the page header too. --}}
+{{-- Back-office home of every role. The dashboard component renders the page heading and picks the sections. --}}
 @include('admin.partials.header')
 
-    @php
-        $scope = auth()->user()->type;
-    @endphp
-
+    {{-- The sign-in "Welcome back!" is not an alert: the page heading greets the person --}}
+    @php session()->forget('message'); @endphp
     @include('admin.components.flash')
 
+    @can('payments')
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <script>
         // A daisyUI theme colour (--p primary, --bc text, --b3 border) as rgba(), which Chart.js can parse.
@@ -32,12 +31,34 @@
                 type: 'bar',
                 data: {
                     labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
-                    datasets: [{ label: 'Paid revenue', data: [], borderRadius: 6, borderSkipped: false, maxBarThickness: 40, categoryPercentage: 0.7 }],
+                    datasets: [{ label: 'Paid revenue', data: sales, borderRadius: 4, maxBarThickness: 40, categoryPercentage: 0.7 }],
                 },
+                // The figures worth reading are printed: this month and the best month. The rest are in the tooltip and the table.
+                plugins: [{
+                    id: 'values',
+                    afterDatasetsDraw(chart) {
+                        const { ctx, chartArea } = chart, data = chart.data.datasets[0].data;
+                        ctx.save();
+                        ctx.font = '700 13px "Bricolage Grotesque", Inter, sans-serif';
+                        ctx.fillStyle = themeColor('--bc');
+                        ctx.textAlign = 'center';
+                        const best = data.indexOf(Math.max(...data)), bars = chart.getDatasetMeta(0).data;
+                        // Two figures closer than this would print over each other
+                        const apart = Math.abs(bars[best].x - bars[thisMonth].x) > 90;
+                        (apart ? [best, thisMonth] : [thisMonth]).forEach((month) => {
+                            const bar = bars[month];
+                            if (! bar || ! data[month]) return;
+                            const text = peso(data[month], 0), half = ctx.measureText(text).width / 2;
+                            ctx.fillText(text, Math.min(chartArea.right - half, Math.max(chartArea.left + half, bar.x)), bar.y - 8);
+                        });
+                        ctx.restore();
+                    },
+                }],
                 options: {
+                    layout: { padding: { top: 24 } },
                     responsive: true,
                     maintainAspectRatio: false,
-                    animation: matchMedia('(prefers-reduced-motion: reduce)').matches ? false : { duration: 300 },
+                    animation: false, // bars would slide in from January, on a slow PC long enough to misread
                     plugins: {
                         legend: { display: false },
                         tooltip: {
@@ -48,7 +69,7 @@
                         },
                     },
                     scales: {
-                        x: { grid: { display: false }, border: { display: false }, ticks: { font: { family: 'Inter', size: 12 } } },
+                        x: { grid: { display: false }, border: { display: false }, ticks: { maxRotation: 0, font: { family: 'Inter', size: 12 } } },
                         y: { beginAtZero: true, grid: { drawTicks: false }, border: { display: false, dash: [3, 4] }, ticks: { maxTicksLimit: 5, padding: 10, font: { family: 'Inter', size: 12 }, callback: short } },
                     },
                 },
@@ -59,8 +80,8 @@
             }
 
             // The month in progress is the solid bar; finished months sit back
-            const series = chart.data.labels.map((label, month) => themeColor('--p', month === thisMonth ? 1 : 0.4));
-            const text = themeColor('--bc', 0.6);
+            const series = chart.data.labels.map((label, month) => themeColor('--p', month === thisMonth ? 1 : 0.55));
+            const text = themeColor('--bc', 0.75);
             chart.data.datasets[0].backgroundColor = series;
             chart.data.datasets[0].hoverBackgroundColor = themeColor('--p');
             chart.options.plugins.tooltip.backgroundColor = themeColor('--n');
@@ -78,7 +99,8 @@
         new MutationObserver(() => revenueChart.canvas && revenueChart(revenueChart.canvas))
             .observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
     </script>
+    @endcan
 
-    <livewire:dashboard :scope="$scope" />
+    <livewire:dashboard />
 
 @include('admin.partials.footer')

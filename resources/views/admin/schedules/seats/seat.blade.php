@@ -1,37 +1,26 @@
 @include('admin.partials.header')
 
-<div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-    <div class="min-w-0">
-        <a href="{{ route('admin.schedule') }}" class="mb-2 inline-flex items-center gap-1 text-sm font-medium text-base-content/60 hover:text-base-content">
-            @include('livewire.fleet.icon', ['name' => 'back', 'class' => 'size-4'])
-            Schedules
-        </a>
-        <h1 class="font-display text-3xl font-bold tracking-tight">Seats</h1>
-        <p class="mt-1 text-sm text-base-content/60">What is sold and what is free on sailing {{ $schedules->schedule_number }}.</p>
-    </div>
-    <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="btn btn-outline btn-error"
-            data-action="{{ route('admin.schedule.seats-deleteall', ['schedule' => $schedules->id]) }}"
-            data-title="Delete all seats of sailing {{ $schedules->schedule_number }}?"
-            data-body="Every seat of this sailing is removed. This cannot be undone."
-            data-confirm="Delete all seats"
-            onclick="confirmDelete(this)">Delete all seats</button>
-        <form method="POST" action="{{ route('admin.schedule.seats.add-process', ['schedule' => $schedules->id]) }}">
-            @csrf
-            <button type="submit" class="btn btn-primary">
-                @include('livewire.fleet.icon', ['name' => 'plus'])
-                Add all seats
-            </button>
-        </form>
-    </div>
-</div>
+@php
+    $departs = $schedule->departsAt();
+    $place = fn ($port) => trim(Str::replaceLast('Port', '', $port));
+    $lede = $place($schedule->departure_port) . ' to ' . $place($schedule->arrival_port) . ', ' . $departs->format('l, F j \a\t g:i A') . ". Sailing {$schedule->schedule_number}.";
+@endphp
+
+<x-bo.page title="Seat plan" :lede="$lede">
+    <x-slot:actions>
+        <a href="{{ route('admin.schedule', ['date' => $departs->toDateString()]) }}" class="btn btn-outline">Back to schedules</a>
+        @can('sailings')
+            <a href="{{ route('admin.schedule.edit', $schedule->id) }}" class="btn btn-outline">Change sailing</a>
+        @endcan
+    </x-slot:actions>
+</x-bo.page>
 
 @include('livewire.fleet.flash')
 
-<livewire:schedule-seats :schedule-id="$schedules->id" scope="admin" />
+<livewire:schedule-seats :schedule-id="$schedule->id" />
 
-@include('admin.schedules.seats.crud.edit-seat')
-
-@include('livewire.fleet.confirm')
+@can('sailings')
+    @include('livewire.fleet.confirm')
+@endcan
 
 @include('admin.partials.footer')

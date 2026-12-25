@@ -39,8 +39,9 @@ class CargoBookingTest extends TestCase
         // Fare 200 per passenger, deck space for 3 vehicles
         $this->ferry = Ferries::factory()->create(['vehicle_capacity' => 3]);
         Fares::create(['ferry_id' => $this->ferry->id, 'type' => 'Economy', 'price' => 200, 'seats' => 40]);
-        $this->depart = Schedules::factory()->create(['ferry_id' => $this->ferry->id, 'departure_port' => 'Zamboanga Port', 'arrival_port' => 'Isabela Port']);
-        $this->return = Schedules::factory()->create(['ferry_id' => $this->ferry->id, 'departure_port' => 'Isabela Port', 'arrival_port' => 'Zamboanga Port']);
+        $day = fn (int $days) => ['departure_date' => $date = now('Asia/Manila')->addDays($days)->toDateString(), 'arrival_date' => $date];
+        $this->depart = Schedules::factory()->create($day(2) + ['ferry_id' => $this->ferry->id, 'departure_port' => 'Zamboanga Port', 'arrival_port' => 'Isabela Port']);
+        $this->return = Schedules::factory()->create($day(4) + ['ferry_id' => $this->ferry->id, 'departure_port' => 'Isabela Port', 'arrival_port' => 'Zamboanga Port']);
         $this->car = CargoRate::create(['name' => 'Car / sedan', 'category' => 'vehicle', 'price' => 1500]);
         $this->box = CargoRate::create(['name' => 'Box or parcel', 'category' => 'cargo', 'price' => 150]);
     }
@@ -70,7 +71,7 @@ class CargoBookingTest extends TestCase
         ];
     }
 
-    /** A booking that already holds vehicle deck space on a sailing. */
+    /** A booking that already holds cargo deck space on a sailing. */
     private function bookingWithCars(Schedules $schedule, int $cars, string $status = 'Pending'): Booking
     {
         $payment = Payment::create([
@@ -91,7 +92,7 @@ class CargoBookingTest extends TestCase
     {
         return $this->from('/booking/search')->post('/booking/schedule', [
             'type' => 'One Way', 'origin' => 'Zamboanga Port', 'destination' => 'Isabela Port',
-            'depart_date' => now()->toDateString(), 'passenger' => 2, 'cargo' => $cargo,
+            'depart_date' => now('Asia/Manila')->toDateString(), 'passenger' => 2, 'cargo' => $cargo,
         ]);
     }
 
@@ -142,6 +143,9 @@ class CargoBookingTest extends TestCase
 
         $this->search([$retired->id => ['quantity' => 1]])->assertSessionHasErrors('cargo');
         $this->search([999 => ['quantity' => 1]])->assertSessionHasErrors('cargo');
+        // A key the database would match to a real rate, but the price lookup would not
+        $this->search(['0' . $this->box->id => ['quantity' => 1]])->assertSessionHasErrors('cargo');
+        $this->search([$this->box->id => ['quantity' => -1]])->assertSessionHasErrors("cargo.{$this->box->id}.quantity");
 
         // The form comes back open with what was typed and the message next to the field
         $this->withViewErrors(["cargo.{$this->car->id}.details" => 'Enter the plate number for: Car / sedan.'])
@@ -189,7 +193,7 @@ class CargoBookingTest extends TestCase
         $schedule = $booking->schedule;
         $schedule->name = $this->ferry->name;
         $this->view('components.generate-pdf', [
-            'data' => ['qrcode' => ''], 'payment' => $booking->payment, 'contactPerson' => $booking->contactPerson,
+            'barcode' => '', 'payment' => $booking->payment, 'contactPerson' => $booking->contactPerson,
             'booking' => $booking, 'schedule' => $schedule, 'passengers' => $booking->passengers,
         ])->assertSee('Vehicles and Cargo')->assertSee('ABC 1234')->assertSee('PHP 1,800.00');
 
@@ -250,7 +254,7 @@ class CargoBookingTest extends TestCase
         $this->assertSame(1, BookingCargo::count());
 
         // The message reaches the customer on the payment page
-        $this->get('/booking/payment')->assertOk()->assertSee('has room for 1 more');
+        $this->get('/booking/payment')->assertOk()->assertSee('The cargo deck has 1 space left; these 2 vehicles need 2.');
 
         // One car still fits; boxes never use deck space
         $this->withSession(['cargo' => [$this->car->id => ['quantity' => 1, 'details' => 'ABC 1234'], $this->box->id => ['quantity' => 5, 'details' => null]]])
@@ -274,7 +278,7 @@ class CargoBookingTest extends TestCase
             ['payment_method' => 'gcash', 'reference' => $booking->reference_number]
         );
 
-        $rebook($full)->assertRedirect('/booking/manage')->assertSessionHas('error', 'The vehicle deck on that sailing is full. Please choose another sailing.');
+        $rebook($full)->assertRedirect('/booking/manage')->assertSessionHas('error', 'Your vehicles or cargo do not fit on that sailing. The cargo deck is full. Please choose another sailing.');
 
         $rebook($free)->assertRedirect();
         $this->post('/pay/' . session('checkout_id'))->assertRedirect(route('booking.rebook.success'));
@@ -307,7 +311,7 @@ class CargoBookingTest extends TestCase
         $this->get('/admin/bookings')->assertOk()->assertSee('Vehicles and cargo')->assertSee('Car / sedan')->assertSee('XYZ 999');
 
         // Settings: list, add, edit, switch off
-        $this->get('/admin/settings')->assertOk()->assertSee('Vehicle and cargo rates')->assertSee('Car / sedan')->assertSee('₱ 1,500.00');
+        $this->get('/admin/settings/rates')->assertOk()->assertSee('Vehicle and cargo rates')->assertSee('Car / sedan')->assertSee('₱ 1,500.00');
 
         $this->post(route('admin.cargo-rate.add'), ['name' => 'Motorcycle', 'category' => 'vehicle', 'price' => 350])->assertSessionHas('success');
         $this->assertDatabaseHas('cargo_rates', ['name' => 'Motorcycle', 'category' => 'vehicle', 'price' => 350, 'is_active' => true]);
@@ -318,8 +322,8 @@ class CargoBookingTest extends TestCase
         $this->from('/admin/settings')->post(route('admin.cargo-rate.add'), ['name' => '', 'category' => 'boat', 'price' => -1])
             ->assertSessionHasErrorsIn('cargoRate', ['name', 'category', 'price']);
 
-        // Ferry: vehicle deck capacity
-        $this->get(route('admin.ferry.edit', $this->ferry->id))->assertOk()->assertSee('Vehicle deck capacity')->assertSee('name="vehicle_capacity"', false);
+        // Ferry: cargo deck capacity
+        $this->get(route('admin.ferry.edit', $this->ferry->id))->assertOk()->assertSee('Vehicles and cargo')->assertSee('name="vehicle_deck"', false);
         $this->post(route('admin.ferry.edit-process', $this->ferry->id), ['name' => $this->ferry->name, 'vehicle_capacity' => 7])->assertRedirect(route('admin.ferry'));
         $this->assertSame(7, (int) $this->ferry->fresh()->vehicle_capacity);
     }
@@ -350,20 +354,22 @@ class CargoBookingTest extends TestCase
         $this->actingAs(User::factory()->create(['type' => 1]));
         $this->get('/admin/bookings')->assertOk()->assertSee($booking->reference_number);
         $this->get('/admin/settings')->assertOk()->assertDontSee('Vehicle and cargo rates');
-        $this->get(route('admin.ferry.edit', $this->ferry->id))->assertOk()->assertDontSee('Vehicle deck capacity');
+        $this->get(route('admin.ferry.edit', $this->ferry->id))->assertOk()->assertDontSee('Cargo Deck capacity');
         $this->post(route('admin.ferry.edit-process', $this->ferry->id), ['name' => $this->ferry->name])->assertRedirect(route('admin.ferry'));
     }
 
     public function test_seeder_can_run_alone_and_twice(): void
     {
         CargoRate::query()->delete();
+        $this->withViewErrors([])->view('booking.partials.cargo-fields')->assertSee('Ask at the port ticket counter');
 
         $this->seed(\Database\Seeders\CargoRates::class);
         CargoRate::where('name', 'Motorcycle')->update(['price' => 400]); // the owner edits a rate
         $this->seed(\Database\Seeders\CargoRates::class);
 
-        $this->assertSame(7, CargoRate::count());
-        $this->assertSame(4, CargoRate::where('category', 'vehicle')->count());
+        $this->assertSame(8, CargoRate::count());
+        $this->assertSame(5,CargoRate::where('category', 'vehicle')->count());
         $this->assertEquals(400, CargoRate::where('name', 'Motorcycle')->value('price'));
+        $this->withViewErrors([])->view('booking.partials.cargo-fields')->assertSeeInOrder(['2-wheeler', 'Motorcycle', '3-wheeler', 'Tricycle', '4-wheeler', 'Car / sedan', '6-wheeler','Light truck', 'Sack']);
     }
 }

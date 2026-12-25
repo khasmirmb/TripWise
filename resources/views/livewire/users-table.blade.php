@@ -1,85 +1,100 @@
-<section class="overflow-hidden rounded-2xl border border-base-300 bg-base-100" aria-label="{{ $role === 'admin' ? 'Admins' : 'Staff' }}">
-    <div class="flex flex-wrap items-center gap-3 border-b border-base-300 p-4">
-        @include('admin.components.search', ['placeholder' => 'Name, email or phone'])
-        <span wire:loading class="loading loading-spinner loading-sm text-primary" role="status" aria-label="Loading"></span>
-        <p class="ml-auto text-sm text-base-content/60"><span class="font-semibold tabular-nums text-base-content">{{ number_format($users->total()) }}</span> {{ Str::plural($role === 'admin' ? 'admin' : 'staff member', $users->total()) }}</p>
+@php
+    $focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+    $noRole = ['key' => null, 'label' => 'No role', 'about' => 'Cannot open anything until a job is chosen', 'can' => []];
+@endphp
+<section aria-label="Team">
+    {{-- Press a job to see only that one, press it again for all --}}
+    <div class="grid grid-cols-2 gap-3 xl:grid-cols-4 xl:gap-4" role="group" aria-label="Show one job">
+        @foreach (App\Models\User::ROLES as $type => $job)
+            @php $on = $picked === $type; @endphp
+            <button type="button" wire:key="tile-{{ $type }}" wire:click="$set('role', '{{ $on ? '' : $type }}')" aria-pressed="{{ $on ? 'true' : 'false' }}"
+                class="flex min-h-16 items-center gap-2.5 rounded-2xl border-2 bg-base-100 px-3 py-2 text-left transition duration-150 ease-out active:scale-[.98] sm:gap-4 sm:px-5 {{ $focus }} {{ $on ? 'border-base-content -translate-y-0.5 [box-shadow:4px_4px_0_0_oklch(var(--bc))]' : 'border-base-300 hover:border-base-content/50' }}">
+                <span class="font-display text-3xl font-extrabold tabular-nums {{ $counts->has($type) ? '' : 'text-base-content/60' }}">{{ $counts->get($type, 0) }}</span>
+                <span class="min-w-0 text-sm font-semibold leading-tight sm:text-base">{{ $job['label'] }}</span>
+            </button>
+        @endforeach
     </div>
 
-    @if ($users->isEmpty())
-        @if ($search !== '')
-            @include('admin.components.empty', ['title' => 'No one matches', 'text' => 'Try part of the name, the email or the phone number.', 'action' => 'Clear search', 'click' => "\$set('search', '')"])
-        @else
-            @include('admin.components.empty', ['title' => $role === 'admin' ? 'No admins yet' : 'No staff yet', 'text' => 'Staff can take bookings and scan tickets. Admins can also change schedules, ferries and settings.', 'action' => 'Add a user', 'href' => route('admin.user.add')])
+    <div class="bo-bar mt-4">
+        <label for="team-search" class="sr-only">Find a person</label>
+        <input id="team-search" type="search" wire:model.live.debounce.300ms="search" maxlength="100" placeholder="Name, email or phone" class="input w-full sm:w-96">
+        <p class="text-base-content/70" role="status"><span class="font-display text-2xl font-extrabold tabular-nums text-base-content">{{ $users->total() }}</span> {{ Str::plural('person', $users->total()) }}</p>
+        @if ($search !== '' || $picked !== null)
+            <button type="button" wire:click="clear" class="btn btn-outline">Show everyone</button>
         @endif
-    @else
-        <div class="overflow-x-auto transition-opacity duration-150" wire:loading.class="opacity-50">
-            <table class="bo-stack table">
-                <thead>
-                    <tr>
-                        <th scope="col">Name</th>
-                        <th scope="col">Phone</th>
-                        <th scope="col">Address</th>
-                        <th scope="col">Added</th>
-                        <th scope="col" class="text-right"><span class="sr-only">Actions</span></th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach ($users as $user)
-                        <tr wire:key="user-{{ $user->id }}">
-                            <td>
-                                <div class="flex items-center gap-3">
-                                    @if ($user->image)
-                                        <img src="{{ asset('profile/' . $user->image) }}" alt="" class="size-10 shrink-0 rounded-full border border-base-300 object-cover">
-                                    @else
-                                        <span class="grid size-10 shrink-0 place-items-center rounded-full bg-base-200 text-sm font-semibold text-base-content/70" aria-hidden="true">{{ strtoupper(substr($user->firstname, 0, 1) . substr($user->lastname, 0, 1)) }}</span>
-                                    @endif
-                                    <div class="min-w-0">
-                                        <p class="flex items-center gap-2 font-semibold">
-                                            {{ ucfirst($user->firstname) . " " . ucfirst(substr($user->middlename, 0, 1)) . " " . ucfirst($user->lastname) }}
-                                            @if ($user->id === auth()->id())
-                                                <span class="rounded-full border border-base-300 bg-base-200 px-2 py-px text-xs font-semibold">You</span>
-                                            @endif
-                                        </p>
-                                        <p class="break-all text-sm text-base-content/60">{{ $user->email }}</p>
-                                    </div>
-                                </div>
-                            </td>
-                            <td data-label="Phone" class="whitespace-nowrap">
-                                @if ($user->phone_number)
-                                    {{ $user->phone_number }}
-                                @else
-                                    <span class="text-base-content/50">Not set</span>
-                                @endif
-                            </td>
-                            <td data-label="Address">
-                                @if ($user->address)
-                                    {{ $user->address }}
-                                @else
-                                    <span class="text-base-content/50">Not set</span>
-                                @endif
-                            </td>
-                            <td data-label="Added" class="whitespace-nowrap text-base-content/70">{{ $user->created_at?->format('M j, Y') }}</td>
-                            <td>
-                                <div class="flex items-center justify-end gap-1">
-                                    <a href="{{ route('admin.user.edit', ['user' => $user->id]) }}" class="btn btn-outline btn-sm">Edit</a>
-                                    {{-- Hidden for your own account; AdminUserController::deleteUser is the real guard.
-                                         The confirm dialog lives on the page (admin.users.index), outside this component. --}}
-                                    @if ($user->id !== auth()->id())
-                                        <button type="button" class="tooltip tooltip-left grid size-9 place-items-center rounded-lg text-error transition-colors duration-150 hover:bg-error/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-error"
-                                            data-tip="Delete" aria-label="Delete {{ $user->firstname }} {{ $user->lastname }}"
-                                            data-action="{{ route('admin.user.delete', ['user' => $user->id]) }}" data-name="{{ $user->firstname }} {{ $user->lastname }}"
-                                            onclick="confirmUserDelete(this)">
-                                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m14.74 9-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 0 1-2.244 2.077H8.084a2.25 2.25 0 0 1-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 0 0-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 0 1 3.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 0 0-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 0 0-7.5 0" /></svg>
-                                        </button>
-                                    @endif
-                                </div>
-                            </td>
-                        </tr>
-                    @endforeach
-                </tbody>
-            </table>
-        </div>
-    @endif
+        <span wire:loading.delay class="loading loading-spinner loading-sm text-primary" aria-hidden="true"></span>
+    </div>
 
-    @include('livewire.fleet.pagination', ['paginator' => $users])
+    <div class="mt-2 space-y-8 transition-opacity duration-150" wire:loading.class="opacity-60" data-list>
+        @if ($groups->isEmpty())
+            <x-bo.empty title="Nobody matches" text="Try part of the name, the email or the phone number." />
+        @endif
+
+        @foreach ($groups as $type => $crew)
+            @php $job = App\Models\User::ROLES[$type] ?? $noRole; @endphp
+            <section wire:key="role-{{ $type }}" aria-labelledby="role-{{ $type }}">
+                <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+                    <div class="min-w-0">
+                        <h2 id="role-{{ $type }}" class="font-display text-2xl font-extrabold leading-tight tracking-tight">{{ $job['label'] }}</h2>
+                        <p class="text-base-content/70">{{ $job['about'] }}.</p>
+                    </div>
+                    @if ($job['key'])
+                        <a href="{{ route('admin.user.add', ['role' => $type]) }}" class="btn btn-outline">Add {{ $job['key'] === 'admin' ? 'an' : 'a' }} {{ Str::lower($job['label']) }}</a>
+                    @endif
+                </div>
+
+                @if ($job['key'])
+                    <details wire:key="can-{{ $type }}-{{ $picked === null ? 'all' : 'one' }}" class="group/can mt-1" wire:ignore.self @if ($picked !== null) open @endif>
+                        <summary class="flex min-h-11 w-fit cursor-pointer list-none items-center gap-1.5 rounded-lg font-semibold underline decoration-base-content/30 decoration-2 underline-offset-4 hover:decoration-base-content [&::-webkit-details-marker]:hidden {{ $focus }}">
+                            What this job can do
+                            <svg class="size-4 transition-transform duration-150 ease-out group-open/can:rotate-180" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+                        </summary>
+                        <ul class="grid gap-x-8 gap-y-2 pb-2 pt-1 sm:grid-cols-2 xl:grid-cols-3">
+                            @foreach ($job['key'] === 'admin' ? ['Open and change everything, including accounts and roles'] : array_intersect_key(App\Models\User::ABILITIES, array_flip($job['can'])) as $can)
+                                <li class="flex gap-3">
+                                    <svg class="mt-0.5 size-5 shrink-0 text-primary" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2.5" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
+                                    {{ $can }}
+                                </li>
+                            @endforeach
+                        </ul>
+                    </details>
+                @endif
+
+                @if ($crew->isEmpty())
+                    <p class="mt-3 rounded-2xl border-2 border-dashed border-base-content/20 px-5 py-6 text-base-content/70">Nobody has this job yet.</p>
+                @else
+                    <ul class="bo-rows mt-3">
+                        @foreach ($crew as $user)
+                            @php $name = trim("$user->firstname $user->lastname"); @endphp
+                            <li wire:key="user-{{ $user->id }}">
+                                <div class="bo-row group/person grid-cols-[2.75rem_minmax(0,1fr)_1.25rem] md:grid-cols-[2.75rem_minmax(0,1fr)_minmax(0,1.2fr)_9rem_1.25rem]">
+                                    @if ($user->image)
+                                        <img src="{{ asset('profile/' . $user->image) }}" alt="" class="size-11 rounded-xl object-cover max-md:row-span-2">
+                                    @else
+                                        <span class="grid size-11 place-items-center rounded-xl border border-base-300 bg-base-200 font-display font-extrabold max-md:row-span-2" aria-hidden="true">{{ Str::upper(Str::substr($user->firstname, 0, 1) . Str::substr($user->lastname, 0, 1)) }}</span>
+                                    @endif
+                                    <p class="truncate font-semibold">
+                                        {{-- The whole row opens the account; the contact links sit above it --}}
+                                        <a href="{{ route('admin.user.edit', $user) }}" class="after:absolute after:inset-0 after:rounded-[.9375rem] focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-primary" aria-label="Edit {{ $name }}">{{ $name }}</a>
+                                        @if ($user->id === auth()->id())
+                                            <span class="ml-1 rounded-md border border-base-content px-1.5 text-xs font-semibold">You</span>
+                                        @endif
+                                    </p>
+                                    <a href="mailto:{{ $user->email }}" class="relative z-10 w-fit max-w-full truncate text-base-content/70 underline-offset-4 hover:text-base-content hover:underline max-md:col-start-2 max-md:row-start-2 max-md:text-sm {{ $focus }}">{{ $user->email }}</a>
+                                    @if ($user->phone_number)
+                                        <a href="tel:{{ $user->phone_number }}" class="relative z-10 w-fit tabular-nums text-base-content/70 underline-offset-4 hover:text-base-content hover:underline max-md:hidden {{ $focus }}">{{ $user->phone_number }}</a>
+                                    @else
+                                        <span class="text-base-content/60 max-md:hidden">No phone</span>
+                                    @endif
+                                    <svg class="size-5 text-base-content/60 transition-transform duration-150 ease-out group-hover/person:translate-x-0.5 max-md:col-start-3 max-md:row-span-2 max-md:row-start-1" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 4.5 7.5 7.5-7.5 7.5" /></svg>
+                                </div>
+                            </li>
+                        @endforeach
+                    </ul>
+                @endif
+            </section>
+        @endforeach
+
+        @include('livewire.fleet.pagination', ['paginator' => $users])
+    </div>
 </section>

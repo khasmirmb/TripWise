@@ -31,7 +31,11 @@ class ReturnBookingConfirmation extends Mailable
      */
     public function build()
     {
-        return $this->subject('Return Trip Confirmation')->view('components.return-booking_confirmation');
+        $route = "{$this->booking->schedule->departure_port} to {$this->booking->schedule->arrival_port}, {$this->booking->schedule->departsAt()->format('j M Y')}";
+        $payBy = $this->booking->heldUntil()->format('g:i A, j M');
+
+        return $this->subject($this->booking->status === 'Paid' ? "Your return ticket: $route" : "Return trip not paid yet, pay by $payBy: $route")
+            ->view('components.booking_confirmation', ['return' => true]);
     }
 }
 

@@ -1,12 +1,19 @@
 {{-- What is being bought: the sailings as tickets, then who travels. $legs comes from booking/payment.blade.php --}}
 <div class="min-w-0 space-y-8">
     <div class="space-y-6">
-        @foreach ($legs as $label => [$sched, $type, $price])
+        @php $mixed = collect($legs)->contains(fn ($leg) => $leg[3]->unique('type')->count() > 1); @endphp
+        @foreach ($legs as $label => [$sched, $type, $price, $own])
+            @php
+                $classes = $own->countBy('type');
+                [$class, $each] = $classes->count() > 1
+                    ? [$classes->map(fn ($count, $name) => "$count $name")->join(', '), $own->unique('type')->map(fn ($fare) => "{$fare->type} " . $money($fare->price))->join(', ')]
+                    : [$type, $money($price)];
+            @endphp
             @include('booking.partials.sailing-ticket', [
                 'sched' => $sched,
                 'label' => $label,
                 'id' => "summary-{$loop->index}",
-                'stub' => ['Accommodation' => $type, 'Fare per passenger' => '₱ ' . number_format($price, 2)],
+                'stub' => ['Accommodation' => $class, 'Fare per passenger' => $each],
             ])
         @endforeach
     </div>
@@ -32,13 +39,25 @@
                 <li class="flex items-center gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-base-200 sm:px-7">
                     <span class="grid size-9 shrink-0 place-items-center rounded-full border-2 border-base-content font-display text-sm font-bold tabular-nums" aria-hidden="true">{{ $loop->iteration }}</span>
                     <div class="min-w-0 flex-1">
-                        <p class="truncate font-semibold">{{ collect([ucfirst($passenger['firstname']), ucfirst(substr((string) $passenger['middlename'], 0, 1)), ucfirst($passenger['lastname'])])->filter()->implode(' ') }}</p>
+                        <p class="break-words font-semibold">{{ collect([ucfirst($passenger['firstname']), ucfirst(mb_substr((string) $passenger['middlename'], 0, 1)), ucfirst($passenger['lastname'])])->filter()->implode(' ') }}</p>
                         <p class="text-sm text-base-content/70">{{ $passenger['gender'] }}, born {{ date('M j, Y', strtotime($passenger['birthday'])) }}</p>
+                        @if ($mixed)
+                            @php $place = $loop->index; @endphp
+                            <p class="text-sm font-medium">{{ collect($legs)->map(fn ($leg, $label) => (count($legs) > 1 ? "$label: " : '') . $leg[3][$place]->type)->join(', ') }}</p>
+                        @endif
+                        @if ($passenger['classification'] !== 'Regular')
+                            <p class="text-sm font-medium">Bring the {{ \App\Models\Passenger::FARE_TYPES[$passenger['classification']]['id'] }}</p>
+                        @elseif (isset($passenger['claim']))
+                            <p class="text-sm font-medium">{{ \App\Models\Passenger::FARE_TYPES[$passenger['claim']]['label'] }} discount being checked</p>
+                        @endif
                     </div>
-                    <p class="shrink-0 text-sm font-medium text-base-content/70">{{ $passenger['classification'] }} fare</p>
+                    <p class="shrink-0 text-sm font-medium {{ $passenger['classification'] === 'Regular' ? 'text-base-content/70' : 'text-success' }}">{{ \App\Models\Passenger::FARE_TYPES[$passenger['classification']]['label'] }} fare</p>
                 </li>
             @endforeach
         </ol>
+        @if ($discounts)
+            <p class="border-t border-base-300 px-5 py-4 text-sm text-base-content/70 sm:px-7">The ID is checked at the port. Without it, the fare difference is paid there.</p>
+        @endif
 
         <div class="border-t-2 border-dashed border-base-300 bg-base-200/60 px-5 py-5 sm:px-7" role="group" aria-labelledby="contact-summary">
             <h3 id="contact-summary" class="font-display text-lg font-bold">Contact person</h3>

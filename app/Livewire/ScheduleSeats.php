@@ -2,85 +2,82 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\BackOfficeScope;
+use App\Models\Booking;
+use App\Models\Passenger;
 use App\Models\Schedules;
 use App\Models\Seat;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
+/** The seat plan of one sailing: tap a seat to see who sits there, or to take it off sale. Changes go through AdminSeatController. */
 class ScheduleSeats extends Component
 {
+    use BackOfficeScope;
+
     #[Locked]
     public int $scheduleId;
 
-    // 'admin' can click a seat to edit it, 'staff' is read-only
-    #[Locked]
-    public string $scope = 'admin';
+    /** The seat being looked at; in the address, so it is still open after its form was saved. */
+    #[Url(as: 'seat')]
+    public ?int $seatId = null;
 
-    #[Url(as: 'q', except: '')]
+    /** Finds a passenger by name or seat number. */
     public string $search = '';
 
-    #[Url(as: 'class', except: '')]
-    public string $seatClass = '';
-
-    #[Url(except: '')]
-    public string $status = '';
-
-    public function mount(int $scheduleId, string $scope = 'admin'): void
+    protected function ability(): string
     {
-        abort_unless(in_array($scope, ['admin', 'staff'], true), 404);
-
-        $this->scheduleId = $scheduleId;
-        $this->scope = $scope;
-        $this->authorizeScope();
-    }
-
-    public function clearFilters(): void
-    {
-        $this->authorizeScope();
-        $this->reset('search', 'seatClass', 'status');
+        return 'schedules';
     }
 
     public function render()
     {
-        // Runs on every request (each poll included), so a session that lost the role stops getting data
-        $this->authorizeScope();
+        $schedule = Schedules::with('ferries.fares')->findOrFail($this->scheduleId);
+        $seats = Seat::where('schedule_id', $schedule->id)->orderBy('id')->get(['id', 'seat_number', 'class', 'seat_status']);
 
-        $schedule = Schedules::with('ferries')->findOrFail($this->scheduleId);
+        // Names only leave the server for roles that may see passengers
+        $names = Gate::allows('passengers');
+        $passengers = Passenger::with('booking')
+            ->where(fn ($query) => $query
+                ->whereIn('seat_id', $seats->pluck('id'))
+                ->orWhere(fn ($query) => $query->whereNull('seat_id')
+                    ->whereHas('booking', fn ($query) => $query->where('schedule_id', $schedule->id)->holding())))
+            ->orderBy('last_name')->orderBy('first_name')->get();
+        $sitting = $passengers->whereNotNull('seat_id')->keyBy('seat_id');
 
-        // One query per poll; a ferry has a few hundred seats at most, so the filters run in PHP
-        $all = Seat::where('schedule_id', $this->scheduleId)->get(['id', 'seat_number', 'class', 'seat_status']);
+        $state = fn ($seat) => $sitting->has($seat->id) ? 'passenger' : ($seat->seat_status === 'booked' ? 'blocked' : 'free');
+        $says = ['passenger' => 'taken', 'blocked' => 'off sale', 'free' => 'free'];
 
-        $term = trim($this->search);
+        $decks = $schedule->ferries->deckPlan($seats->groupBy('class')->map(fn ($list) => $list->map(fn ($seat) => [
+            'id' => $seat->id,
+            'number' => $seat->seat_number,
+            'state' => $state($seat) === 'free' ? 'available' : 'taken',
+            'title' => "Seat {$seat->seat_number}, {$says[$state($seat)]}",
+        ])));
 
-        // The deck plan keeps every seat of a class in place; seats outside the search or status are dimmed, not removed
-        $plan = $all
-            ->filter(fn ($seat) => $this->seatClass === '' || $seat->class === $this->seatClass)
-            ->sortBy('seat_number', SORT_NATURAL)
-            ->groupBy('class')
-            ->sortKeys();
-
-        $matches = $plan->flatten()
-            ->filter(fn ($seat) => ($term === '' || stripos($seat->seat_number, $term) !== false)
-                && ($this->status === '' || $seat->seat_status === $this->status))
-            ->pluck('id')
-            ->flip();
+        $seat = $seats->firstWhere('id', $this->seatId);
+        $words = mb_strtolower(trim($this->search));
 
         return view('livewire.schedule-seats', [
             'schedule' => $schedule,
-            'plan' => $plan,
-            'matches' => $matches,
-            'classes' => $all->pluck('class')->unique()->sort()->values(),
-            'total' => $all->count(),
-            'booked' => $all->where('seat_status', 'booked')->count(),
-            'available' => $all->where('seat_status', 'available')->count(),
+            'seats' => $seats,
+            'decks' => $decks,
+            'start' => max(0, (int) $decks->search(fn ($deck) => collect($deck['seats'])->contains('id', $seat?->id))),
+            'left' => Schedules::seatsLeft(collect([$schedule]))[$schedule->id] ?? [],
+            'counts' => $seats->countBy($state),
+            'seat' => $seat,
+            'seatState' => $seat ? $state($seat) : null,
+            'sitter' => $seat ? $sitting->get($seat->id) : null,
+            'names' => $names,
+            'waiting' => $passengers->whereNull('seat_id')->count(),
+            'bookings' => Booking::holding()->where('schedule_id', $schedule->id)->count(),
+            'people' => $names
+                ? $passengers->filter(fn ($p) => $words === ''
+                    || str_contains(mb_strtolower("{$p->first_name} {$p->last_name}"), $words)
+                    || str_contains(mb_strtolower((string) $seats->firstWhere('id', $p->seat_id)?->seat_number), $words))->values()
+                : collect(),
         ]);
-    }
-
-    private function authorizeScope(): void
-    {
-        $allowed = $this->scope === 'admin' ? ['admin'] : ['admin', 'staff'];
-
-        abort_unless(in_array(auth()->user()?->type, $allowed, true), 403);
     }
 }

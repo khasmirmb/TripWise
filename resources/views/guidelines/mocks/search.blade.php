@@ -8,17 +8,28 @@
         @endforeach
     </div>
 
-    <div class="relative mt-3 grid grid-cols-2 gap-3">
-        <div class="rounded-xl border border-base-300 px-3 py-3 sm:px-4">
-            <p class="text-sm text-base-content/60">From</p>
-            <p class="truncate font-display text-lg font-bold sm:text-xl" x-text="origin">{{ $from }}</p>
+    <div class="relative mt-3 grid gap-2">
+        {{-- From and To open as lists, like the real ones. Two ports, so choosing one end settles the other --}}
+        @foreach ([['From', 'origin', $from, 1], ['To', 'dest', $to, 0]] as [$label, $end, $port, $swaps])
+        <div class="relative" x-data="{ open: false }" @click.outside="open = false" @keydown.escape="open = false">
+            <button type="button" @click="open = ! open" :aria-expanded="open"
+                class="flex w-full items-center justify-between gap-3 rounded-xl border-2 border-base-300 py-2.5 pl-4 pr-4 text-left transition duration-150 ease-out hover:border-base-content/50 active:scale-[.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+                <span class="min-w-0 pr-14">
+                    <span class="block text-sm text-base-content/60">{{ $label }}</span>
+                    <span class="block truncate font-display text-xl font-bold leading-tight" x-text="{{ $end }}">{{ $port }}</span>
+                </span>
+                <svg class="size-5 shrink-0 transition-transform duration-200" :class="open && 'rotate-180'" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m19.5 8.25-7.5 7.5-7.5-7.5" /></svg>
+            </button>
+            <ul x-show="open" x-cloak class="absolute inset-x-0 top-full z-20 mt-1 rounded-xl border-2 border-base-content bg-base-100 p-1">
+                @foreach ([$from, $to] as $i => $choice)
+                <li><button type="button" @click="swapped = {{ $i === $swaps ? 'true' : 'false' }}; open = false" :class="{{ $end }} === ports[{{ $i }}] && 'bg-primary text-primary-content'"
+                    class="w-full rounded-lg px-3 py-2.5 text-left font-semibold transition duration-150 ease-out hover:ring-2 hover:ring-inset hover:ring-base-content active:scale-[.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">{{ $choice }}</button></li>
+                @endforeach
+            </ul>
         </div>
-        <div class="rounded-xl border border-base-300 px-3 py-3 pl-7 sm:px-4 sm:pl-7">
-            <p class="text-sm text-base-content/60">To</p>
-            <p class="truncate font-display text-lg font-bold sm:text-xl" x-text="dest">{{ $to }}</p>
-        </div>
+        @endforeach
         <button type="button" @click="swapped = ! swapped" aria-label="Swap the two ports"
-            class="absolute left-1/2 top-1/2 flex size-10 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-base-300 bg-base-100 transition duration-300 ease-out hover:border-base-content active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+            class="absolute right-12 top-1/2 z-10 flex size-11 -translate-y-1/2 items-center justify-center rounded-full border-2 border-base-300 bg-base-100 transition duration-300 ease-out hover:border-base-content active:scale-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             :class="swapped && 'rotate-180'">
             <svg class="size-5" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21 3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" /></svg>
         </button>
@@ -39,7 +50,7 @@
             <div class="flex items-center gap-1">
                 <button type="button" @click="pax = Math.max(1, pax - 1)" :disabled="pax === 1" aria-label="One passenger fewer" class="{{ $round }}">&minus;</button>
                 <span class="w-8 text-center font-display text-2xl font-bold tabular-nums" x-text="pax" aria-live="polite">1</span>
-                <button type="button" @click="pax = Math.min(20, pax + 1)" :disabled="pax === 20" aria-label="One passenger more" class="{{ $round }}">+</button>
+                <button type="button" @click="pax = Math.min({{ $most }}, pax + 1)" :disabled="pax === {{ $most }}" aria-label="One passenger more" class="{{ $round }}">+</button>
             </div>
         </div>
     </div>

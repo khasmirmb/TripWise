@@ -4,6 +4,8 @@
         $method = ['gcash' => 'GCash', 'paymaya' => 'Maya', 'grab_pay' => 'GrabPay', 'card' => 'Card'][$checkout->method] ?? ucfirst($checkout->method);
         $isCard = $checkout->method === 'card';
         $amount = '₱ ' . number_format($checkout->amount, 2);
+        // Teal on a hard ink edge that it sinks into when pressed, like the buttons that led here
+        $go = 'btn btn-primary btn-lg mt-6 w-[calc(100%-4px)] shadow-[4px_4px_0_0_oklch(var(--bc))] transition-[transform,box-shadow] duration-150 ease-out hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_0_oklch(var(--bc))] active:!translate-x-1 active:!translate-y-1 active:shadow-none motion-reduce:transition-none';
     @endphp
 
     {{-- Stands in for a provider's hosted checkout, so it says what it is before anything else. No brand marks: names in text only. --}}
@@ -38,7 +40,7 @@
                         </div>
                         <div class="flex items-center justify-between gap-4 py-3">
                             <dt class="text-base-content/70">Status</dt>
-                            <dd class="font-semibold {{ $checkout->status === 'paid' ? 'text-success' : '' }}">{{ $checkout->status === 'paid' ? 'Paid' : 'Waiting for payment' }}</dd>
+                            <dd class="font-semibold {{ $checkout->status === 'paid' ? 'text-success' : '' }}">{{ $checkout->status === 'paid' ? 'Paid' : 'Pending' }}</dd>
                         </div>
                         <div class="py-3">
                             <dt class="flex items-center justify-between gap-4 text-base-content/70">
@@ -71,9 +73,10 @@
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="3" stroke="currentColor" class="size-7"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                         </div>
                         <h2 id="pay-heading" class="mt-4 font-display text-2xl font-bold tracking-tight">This checkout has been paid.</h2>
-                        <p class="mt-2 text-base-content/70">TripWise has been told, so the booking is saved. You can go back to pick your seats.</p>
-                        <a href="{{ $checkout->success_url }}" class="btn btn-primary btn-lg mt-6 w-full transition-transform duration-150 ease-out active:scale-[.98] motion-reduce:transition-none">Return to TripWise</a>
+                        <p class="mt-2 text-base-content/70">TripWise has been told about the payment. Go back to see your booking.</p>
+                        <a href="{{ $checkout->success_url }}" class="{{ $go }}">Return to TripWise</a>
                     @else
+                        @includeWhen($held, 'booking.partials.hold-countdown')
                         <h2 id="pay-heading" class="font-display text-2xl font-bold tracking-tight">{{ $isCard ? 'Pay by card' : "Approve in {$method}" }}</h2>
                         <p class="mt-2 text-base-content/70">
                             {{ $isCard
@@ -99,7 +102,7 @@
                                         </div>
                                     </div>
                                 </div>
-                                <button type="submit" data-pay class="group btn btn-primary btn-lg mt-6 w-full transition-transform duration-150 ease-out active:scale-[.98] data-[busy]:pointer-events-none motion-reduce:transition-none">
+                                <button type="submit" data-pay class="group {{ $go }} data-[busy]:pointer-events-none">
                                     <span class="loading loading-spinner loading-sm hidden group-data-[busy]:inline-block" aria-hidden="true"></span>
                                     <span class="group-data-[busy]:hidden">Pay {{ $amount }}</span>
                                     <span class="hidden group-data-[busy]:inline">Processing…</span>

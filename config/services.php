@@ -33,9 +33,15 @@ return [
 
     'payment' => [
         // Signs and verifies gateway webhooks (see App\Services\PaymentGateway).
-        'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET') ?: env('APP_KEY'),
+        // APP_KEY stands in on a developer's machine only; elsewhere online payment is refused until this is set.
+        'webhook_secret' => env('PAYMENT_WEBHOOK_SECRET') ?: (in_array(env('APP_ENV'), ['local', 'testing'], true) ? env('APP_KEY') : null),
         // Service charge passed on to the customer, per payment method.
         'fees' => ['gcash' => 0.025, 'paymaya' => 0.020, 'grab_pay' => 0.022, 'card' => 0.035],
+    ],
+
+    // Reads the name on an uploaded discount ID (App\Services\IdScan), with a script inside this project
+    'id_scan' => [
+        'node' => env('NODE_BINARY', 'node'),
     ],
 
 ];

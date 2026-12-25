@@ -4,26 +4,31 @@ namespace App\Http\Controllers;
 
 use App\Models\Social;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class SocialController extends Controller
 {
+    /** Saves every network at once. One left empty is taken off the public site. */
     public function update(Request $request)
     {
-        // Only the socials that already exist can be updated, not arbitrary request keys
-        $names = Social::pluck('name')->all();
-
+        // Only the networks we have an icon for, never arbitrary request keys;
         // http(s) only: these urls are rendered as href on the public footer
-        $data = $request->validate(array_fill_keys($names, 'required|url:http,https|max:255'));
+        $data = array_filter($request->validateWithBag('socials', array_fill_keys(Social::NETWORKS, 'present|nullable|string|url:http,https|max:255')));
 
         // socials.url is unique, a duplicate would be a SQL error
-        if (count(array_unique($data)) !== count($data)) {
-            return redirect()->back()->withInput()->with('error', 'Each social media link must be different.');
+        if (count(array_unique(array_map('mb_strtolower', $data))) !== count($data)) {
+            return back()->withInput()->with('error', 'Each social link must be different.');
         }
 
-        foreach ($data as $name => $url) {
-            Social::where('name', $name)->update(['url' => $url]);
-        }
+        // Cleared first, so two networks can swap addresses without tripping over the unique url
+        DB::transaction(function () use ($data) {
+            Social::whereIn('name', Social::NETWORKS)->delete();
 
-        return redirect()->back()->with('success', 'Social media information updated successfully.');
+            foreach ($data as $name => $url) {
+                Social::create(['name' => $name, 'url' => $url]);
+            }
+        });
+
+        return back()->with('success', 'Social links saved.');
     }
 }

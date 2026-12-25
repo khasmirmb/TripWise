@@ -39,6 +39,7 @@ class TripNotification extends Mailable
      */
     public function build()
     {
-        return $this->subject('Voyage Notification')->view('components.send-notification');
+        return $this->subject('Your ferry to ' . $this->schedule->arrival_port . ' leaves at ' . $this->schedule->departsAt()->format('g:i A'))
+            ->view('components.send-notification');
     }
 }

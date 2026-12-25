@@ -1,96 +1,64 @@
 @php
-    $tag = 'inline-flex items-center gap-1.5 rounded-md border border-base-300 px-2 py-1 text-xs text-base-content/70';
-    $action = 'btn btn-ghost btn-sm gap-1.5 px-2 font-medium';
-    $cargo = \App\Models\CargoRate::ready();
+    $focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
 @endphp
-<div class="rounded-2xl border border-base-300 bg-base-100">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-base-300 p-4 sm:px-5">
-        <label class="input flex min-w-0 flex-1 basis-72 items-center gap-2 sm:max-w-md">
-            @include('livewire.fleet.icon', ['name' => 'search', 'class' => 'size-5 text-base-content/50'])
-            <span class="sr-only">Search ferries</span>
-            <input type="search" class="min-w-0 grow" placeholder="Search by name or capacity" wire:model.live.debounce.300ms="search">
-            <span class="loading loading-spinner loading-xs text-base-content/50" wire:loading.delay wire:target="search" role="status" aria-label="Loading"></span>
-        </label>
-        <p class="ml-auto text-sm text-base-content/60" aria-live="polite">
-            <span class="font-semibold tabular-nums text-base-content">{{ $ferries->total() }}</span> {{ Str::plural('vessel', $ferries->total()) }}
-        </p>
-    </div>
-
-    <ul class="divide-y divide-base-300 transition-opacity duration-150" wire:loading.class="opacity-50">
-        @forelse ($ferries as $ferry)
-            <li wire:key="ferry-{{ $ferry->id }}" class="flex flex-col gap-4 p-4 transition-colors duration-150 hover:bg-base-200/60 sm:flex-row sm:p-5">
-                <button type="button" class="shrink-0 overflow-hidden rounded-xl border border-base-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" aria-label="View {{ $ferry->name }}"
-                    onclick="document.getElementById('read-ferry{{ $ferry->id }}').showModal()">
-                    <img class="aspect-[3/2] w-full object-cover transition-transform duration-300 ease-out hover:scale-105 sm:w-52" loading="lazy" src="{{ asset('ferries/' . ($ferry->image ?: 'default.png')) }}" alt="{{ $ferry->name }}">
-                </button>
-
-                <div class="min-w-0 flex-1">
-                    <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-                        <div class="min-w-0">
-                            <h2 class="font-display text-xl font-bold tracking-tight">{{ $ferry->name }}</h2>
-                            <p class="text-sm tabular-nums text-base-content/60">
-                                {{ $ferry->capacity }} seats in {{ $ferry->fares->count() }} {{ Str::plural('class', $ferry->fares->count()) }}@if ($cargo), vehicle deck for {{ (int) $ferry->vehicle_capacity }} {{ Str::plural('vehicle', (int) $ferry->vehicle_capacity) }}@endif
-                            </p>
-                        </div>
-                        <div class="flex items-center gap-1">
-                            <button type="button" class="{{ $action }}" onclick="document.getElementById('read-ferry{{ $ferry->id }}').showModal()">
-                                @include('livewire.fleet.icon', ['name' => 'eye'])
-                                View
-                            </button>
-                            <a href="{{ route('admin.ferry.edit', ['ferry' => $ferry->id]) }}" class="{{ $action }}">
-                                @include('livewire.fleet.icon', ['name' => 'pencil'])
-                                Edit
-                            </a>
-                            <button type="button" class="{{ $action }} text-base-content/40 hover:text-error" title="Delete" aria-label="Delete {{ $ferry->name }}"
-                                data-action="{{ route('admin.ferry.delete', $ferry->id) }}"
-                                data-title="Delete {{ $ferry->name }}?"
-                                data-body="The ferry and its fares are deleted. This cannot be undone."
-                                data-confirm="Delete ferry"
-                                onclick="confirmDelete(this)">
-                                @include('livewire.fleet.icon', ['name' => 'trash'])
-                            </button>
-                        </div>
-                    </div>
-
-                    @if ($ferry->description)
-                        <p class="mt-2 line-clamp-2 max-w-prose text-sm text-base-content/70">{{ $ferry->description }}</p>
-                    @endif
-
-                    <ul class="mt-3 flex flex-wrap gap-1.5" aria-label="Fares">
-                        @forelse ($ferry->fares as $fare)
-                            <li class="{{ $tag }}">
-                                <span class="font-semibold text-base-content">{{ $fare->type }}</span>
-                                <span class="tabular-nums">₱ {{ number_format($fare->price, 2) }}</span>
-                                <span class="tabular-nums text-base-content/50">{{ $fare->seats }} seats</span>
-                            </li>
-                        @empty
-                            <li class="text-sm text-base-content/60">No fares yet: add one before scheduling this ferry.</li>
-                        @endforelse
-                        <li class="{{ $tag }} tabular-nums">{{ number_format($ferry->schedules_count) }} {{ Str::plural('sailing', $ferry->schedules_count) }} scheduled</li>
-                    </ul>
+<div class="space-y-8">
+    @if ($fleetSize > 0)
+        <section class="rounded-3xl border border-base-300 bg-base-100" aria-label="Vessels" data-list>
+            @if ($fleetSize > 6)
+                <div class="p-4 pb-0">
+                    <label class="input flex max-w-md items-center gap-2">
+                        @include('livewire.fleet.icon', ['name' => 'search', 'class' => 'size-5 text-base-content/50'])
+                        <span class="sr-only">Search ferries</span>
+                        <input type="search" class="min-w-0 grow" placeholder="Search by name" maxlength="100" wire:model.live.debounce.300ms="search">
+                        <span class="loading loading-spinner loading-xs text-base-content/50" wire:loading.delay wire:target="search" role="status" aria-label="Loading"></span>
+                    </label>
                 </div>
+            @endif
 
-                @include('admin.ferries.crud.read-ferry')
-            </li>
-        @empty
-            <li class="flex flex-col items-center gap-3 px-4 py-16 text-center">
-                <span class="grid size-12 place-items-center rounded-2xl border border-base-300 text-base-content/50">
-                    @include('livewire.fleet.icon', ['name' => 'ship', 'class' => 'size-6'])
-                </span>
-                @if (trim($search) !== '')
-                    <p class="max-w-sm text-sm text-base-content/70">No ferries match this search.</p>
-                    <button type="button" class="btn btn-outline btn-sm" wire:click="$set('search', '')">Clear search</button>
-                @else
-                    <p class="max-w-sm text-sm text-base-content/70">No ferries yet. Add the first one to start scheduling sailings.</p>
-                    <a href="{{ route('admin.ferry.add') }}" class="btn btn-outline btn-sm">Add ferry</a>
-                @endif
-            </li>
-        @endforelse
-    </ul>
+            {{-- On a phone the list scrolls in place, so the chosen vessel is never far below it --}}
+            <div class="grid gap-3 p-4 max-sm:max-h-[24rem] max-sm:overflow-y-auto sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                @forelse ($ferries as $vessel)
+                    @php
+                        $leg = ($crossings[$vessel->id] ?? collect())->first();
+                        $chosen = $vessel->is($ferry);
+                    @endphp
+                    <button type="button" wire:key="card-{{ $vessel->id }}" wire:click="show({{ $vessel->id }})" aria-pressed="{{ $chosen ? 'true' : 'false' }}"
+                        @class([
+                            'flex min-w-0 items-center gap-3 rounded-2xl border-2 bg-base-100 p-2 text-left transition duration-150 ease-out active:scale-[.98] ' . $focus,
+                            'border-base-content [box-shadow:3px_3px_0_0_oklch(var(--bc))]' => $chosen,
+                            'border-base-300 hover:border-base-content/50' => ! $chosen,
+                        ])>
+                        <img src="{{ asset('ferries/' . ($vessel->image ?: 'default.png')) }}" alt="" class="h-14 w-16 shrink-0 rounded-xl object-cover" loading="lazy">
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate font-display text-lg font-extrabold leading-tight">{{ $vessel->name }}</span>
+                            <span class="block text-sm leading-tight text-base-content/70">
+                                {{ $today[$vessel->id] ?? ($leg ? \App\Models\Ports::place($leg->departure_port) . ' and ' . \App\Models\Ports::place($leg->arrival_port) : 'Nothing on the timetable') }}
+                            </span>
+                        </span>
+                        <span class="loading loading-spinner loading-sm mr-1 shrink-0" wire:loading.delay wire:target="show({{ $vessel->id }})" aria-hidden="true"></span>
+                    </button>
+                @empty
+                    <p class="col-span-full py-3 text-base-content/70">
+                        No ferry by that name.
+                        <button type="button" class="min-h-11 font-semibold text-base-content underline underline-offset-4 {{ $focus }}" wire:click="$set('search', '')">Show all ferries</button>
+                    </p>
+                @endforelse
+            </div>
 
-    <div class="border-t border-base-300">
-        @include('livewire.fleet.pagination', ['paginator' => $ferries])
-    </div>
+            @include('livewire.fleet.pagination', ['paginator' => $ferries])
+        </section>
+    @else
+        <x-bo.empty title="No ferries yet" text="Add the first vessel with its classes and fares. Then it can be put on the timetable.">
+            <a href="{{ route('admin.ferry.add') }}" class="btn btn-outline">Add ferry</a>
+        </x-bo.empty>
+    @endif
+
+    @if ($ferry)
+        {{-- Keyed, so another vessel gets a fresh deck drawing --}}
+        <div wire:key="vessel-{{ $ferry->id }}">
+            @include('admin.ferries.crud.read-ferry')
+        </div>
+    @endif
 
     @include('livewire.fleet.confirm')
 </div>

@@ -9,7 +9,7 @@
         <div data-ferry-scene data-nav-over class="relative isolate overflow-hidden border-b border-base-300 bg-base-200">
             {{-- Without WebGL the photo shows instead; the flat veil keeps the heading readable over it --}}
             <div data-ferry-scene-fallback class="absolute inset-0">
-                <img src="{{ asset('images/bg-booking.jpg') }}" alt="" class="size-full object-cover">
+                <img src="{{ \App\Models\Setting::photo('booking_photo') }}" alt="" class="size-full object-cover">
                 <div class="absolute inset-0 bg-base-200/70"></div>
             </div>
             <div class="pointer-events-none relative z-10 mx-auto max-w-6xl px-4 pb-52 pt-6 sm:pt-8 lg:pb-96">

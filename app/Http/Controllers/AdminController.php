@@ -7,6 +7,7 @@ use App\Models\Booking;
 use App\Models\CargoRate;
 use App\Models\City;
 use App\Models\ContactPerson;
+use App\Models\Fares;
 use App\Models\Fee;
 use App\Models\Ferries;
 use App\Models\Message;
@@ -14,7 +15,6 @@ use App\Models\Passenger;
 use App\Models\Payment;
 use App\Models\Ports;
 use App\Models\Schedules;
-use App\Models\Social;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -22,20 +22,12 @@ use Illuminate\Validation\Rule;
 class AdminController extends Controller
 {
     /**
-     * Display the list of users staff.
+     * Display the team: every account, grouped by role.
      */
-    public function staffIndex()
+    public function userIndex()
     {
-        // The list itself is the users-table Livewire component (live search, pagination)
-        return view('admin.users.index', ['role' => 'staff']);
-    }
-
-    /**
-     * Display the list of users admin.
-     */
-    public function adminIndex()
-    {
-        return view('admin.users.index', ['role' => 'admin']);
+        // The list itself is the users-table Livewire component (search, role filter)
+        return view('admin.users.index');
     }
 
     /**
@@ -86,20 +78,18 @@ class AdminController extends Controller
     }
 
     /**
-     * Display the list of bookings.
-    */
+     * Logo, fees, rates, seat classes and social links. $socials comes from the view composer.
+     */
     public function settingIndex()
     {
-        $fee = Fee::firstOrNew();
-
-        $socials = Social::all()->pluck('url', 'name')->toArray();
-
-        $accommodations = Accommodation::all();
-
-        // null until the cargo migration has been run: the view then leaves the section out
-        $cargoRates = CargoRate::ready() ? CargoRate::orderByDesc('category')->orderBy('price')->get() : null;
-
-        return view('admin.settings.setting', compact('fee', 'accommodations', 'socials', 'cargoRates'));
+        return view('admin.settings.setting', [
+            'fee' => Fee::firstOrNew(),
+            'accommodations' => Accommodation::orderBy('acc_type')->get(),
+            // Where each class is sold, by its name
+            'fares' => Fares::with('ferries')->orderBy('price')->get()->groupBy('type'),
+            // null until the cargo migration has been run: the view then leaves the section out
+            'cargoRates' => CargoRate::ready() ? CargoRate::orderBy('price')->get()->groupBy('category') : null,
+        ]);
     }
 
 
@@ -108,8 +98,11 @@ class AdminController extends Controller
     */
     public function paymentIndex()
     {
-        // Records are Livewire tables shared with the staff pages
-        return view('admin.records.index', ['scope' => 'admin', 'table' => 'payments-table']);
+        // Opens at the counter; a link with the ledger's own filters, or a role that takes no money, gets the ledger
+        $counter = request()->user()->can('collect')
+            && (request()->filled('collect') || request()->user()->cannot('payments') || ! request()->hasAny(['tab', 'status', 'method', 'month', 'from', 'to', 'search']));
+
+        return view('admin.records.payment', ['table' => $counter ? 'till' : 'payments-table']);
     }
 
     /**
@@ -117,7 +110,7 @@ class AdminController extends Controller
     */
     public function passengerIndex()
     {
-        return view('admin.records.index', ['scope' => 'admin', 'table' => 'passengers-table']);
+        return view('admin.records.index', ['table' => 'passengers-table']);
     }
 
     /**
@@ -125,7 +118,7 @@ class AdminController extends Controller
     */
     public function contactIndex()
     {
-        return view('admin.records.index', ['scope' => 'admin', 'table' => 'contacts-table']);
+        return view('admin.records.index', ['table' => 'contacts-table']);
     }
 
 }

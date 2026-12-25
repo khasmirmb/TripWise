@@ -4,7 +4,7 @@ namespace App\Console\Commands;
 
 use App\Mail\TripNotification;
 use App\Models\Booking;
-use Carbon\Carbon;
+use App\Models\Schedules;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Mail;
 
@@ -31,37 +31,52 @@ class NotifyUsers extends Command
      */
     public function handle()
     {
-        // Schedule dates and times are Manila local time (see SchedulesController::search)
-        $now = Carbon::now('Asia/Manila');
+        $limit = now('Asia/Manila')->addHours(3);
 
-        // Paid, not yet reminded, sailing today or tomorrow; the exact 3 hour window is checked below
-        $bookings = Booking::with(['schedule', 'contactPerson'])
-            ->where('status', 'Paid')
-            ->whereNull('notified_at')
-            ->whereHas('schedule', function ($query) use ($now) {
-                $query->where('schedule_status', 'In Progress')
-                    ->whereBetween('departure_date', [$now->toDateString(), $now->copy()->addDay()->toDateString()]);
-            })
-            ->get();
+        // Not cancelled, not departed, leaving within 3 hours
+        $sailings = Schedules::upcoming()
+            ->where('schedule_status', 'In Progress')
+            ->where('departure_date', '<=', $limit->toDateString())
+            ->get()
+            ->filter(fn ($schedule) => $schedule->departsAt()->lte($limit));
 
-        foreach ($bookings as $booking) {
-            $schedule = $booking->schedule;
-            $departure = Carbon::parse($schedule->departure_date . ' ' . $schedule->departure_time, 'Asia/Manila');
+        foreach ($sailings as $schedule) {
+            // A reminder older than this was for another sailing: the booking has been moved since
+            $windowStart = $schedule->departsAt()->subHours(3)->utc();
 
-            // Skip trips that already left and trips more than 3 hours away
-            if ($departure->lte($now) || $departure->gt($now->copy()->addHours(3))) {
-                continue;
-            }
+            $due = Booking::where('schedule_id', $schedule->id)
+                ->where('status', 'Paid')
+                ->where(fn ($query) => $query->whereNull('notified_at')->orWhere('notified_at', '<', $windowStart));
 
-            try {
-                Mail::to($booking->contactPerson->email)->send(new TripNotification($booking->contactPerson, $schedule));
-            } catch (\Throwable $e) {
-                // One bad address must not stop the other reminders; it is retried on the next run
-                report($e);
-                continue;
-            }
+            (clone $due)->with('contactPerson')->chunkById(100, function ($bookings) use ($due, $schedule) {
+                foreach ($bookings as $booking) {
+                    $this->remind($booking, $schedule, $due);
+                }
+            });
+        }
+    }
 
-            $booking->update(['notified_at' => now()]);
+    private function remind(Booking $booking, Schedules $schedule, $due): void
+    {
+        $contact = $booking->contactPerson;
+
+        if (! filter_var($contact?->email, FILTER_VALIDATE_EMAIL)) {
+            $this->warn("Booking {$booking->reference_number} has no usable email address.");
+
+            return;
+        }
+
+        // Claimed before sending, so a second run at the same moment cannot mail it twice
+        if (! (clone $due)->whereKey($booking->id)->update(['notified_at' => now()])) {
+            return;
+        }
+
+        try {
+            Mail::to($contact->email)->send(new TripNotification($contact, $schedule));
+        } catch (\Throwable $e) {
+            // One failure must not stop the other reminders; it is retried on the next run
+            report($e);
+            Booking::whereKey($booking->id)->update(['notified_at' => $booking->notified_at]);
         }
     }
 }

@@ -17,7 +17,7 @@
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="size-6 shrink-0" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $glyphs[$value] ?? $glyphs['wallet'] }}" /></svg>
                 <span class="min-w-0">
                     <span class="block font-display font-bold leading-tight">{{ $name }}</span>
-                    <span class="mt-0.5 block text-xs tabular-nums opacity-75">{{ $note }}</span>
+                    <span class="mt-0.5 block text-xs tabular-nums opacity-90">{{ $note }}</span>
                 </span>
             </span>
         </label>

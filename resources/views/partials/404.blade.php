@@ -3,24 +3,16 @@
     $piers = [
         ['Home', 'Start again from the front page', url('/')],
         ['Book a trip', 'Search sailings and fares', route('booking.search.show')],
-        ['Manage booking', 'Open a trip you already booked', route('booking.manage.show')],
+        ['My booking', 'Open a trip you already booked', route('booking.manage.show')],
         ['Contact', 'Tell us what you were looking for', route('contact')],
     ];
 @endphp
-@include('partials.header')
+@include('partials.header', ['title' => 'Page not found'])
 
 @include('components.navigation')
 
 {{-- Livewire only adds its scripts (and Alpine) to pages answered with 200, so they are asked for here --}}
 @livewireStyles
-<style>
-    @media (prefers-reduced-motion: no-preference) {
-        .vinta { animation: vinta 2.6s ease-in-out infinite; transform-origin: 50% 100%; }
-        @keyframes vinta { 50% { transform: translateY(-3px) rotate(-5deg) } }
-        .swell { animation: swell 7s linear infinite; }
-        @keyframes swell { to { transform: translateX(-80px) } }
-    }
-</style>
 
 <main class="flex-1 overflow-x-clip bg-base-200" x-data="{ at: 0 }">
     <div class="mx-auto max-w-screen-xl px-4 py-14 lg:py-20">
@@ -48,11 +40,12 @@
                 {{-- two piers to a row on a phone, four on a desktop --}}
                 <div class="absolute bottom-0 left-[calc((var(--col)+.5)*50%)] transition-[left] duration-700 ease-out motion-reduce:transition-none lg:left-[calc((var(--i)+.5)*25%)]"
                     :style="`--i:${at};--col:${at % 2}`" style="--i:0;--col:0">
-                    @include('guidelines.vinta', ['class' => 'vinta h-14 w-16 -translate-x-1/2 text-base-content'])
+                    @include('guidelines.vinta', ['class' => 'h-14 w-16 -translate-x-1/2 text-base-content'])
                 </div>
             </div>
             <div class="overflow-hidden text-primary" aria-hidden="true">
-                <svg class="swell h-3 w-[calc(100%+80px)]" xmlns="http://www.w3.org/2000/svg">
+                {{-- the water slips past while the vinta crosses --}}
+                <svg class="h-3 w-[calc(100%+80px)] transition-transform duration-700 ease-out motion-reduce:transition-none" :style="`transform:translateX(${at * -25}px)`" xmlns="http://www.w3.org/2000/svg">
                     <defs><pattern id="swell" width="40" height="12" patternUnits="userSpaceOnUse"><path d="M0 6c10-8 10 8 20 0s10 8 20 0" fill="none" stroke="currentColor" stroke-width="2" /></pattern></defs>
                     <rect width="100%" height="12" fill="url(#swell)" />
                 </svg>

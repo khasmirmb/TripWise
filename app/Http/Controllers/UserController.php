@@ -10,99 +10,93 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\View;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class UserController extends Controller
 {
-    public function QRScanStaff()
-    {
-        return view('staff.scan.scan');
-    }
-
-    public function QRScanAdmin()
+    public function scanTickets()
     {
         return view('admin.scan.scan');
     }
 
-    // Same check as the admin side; staff.scan.sucess is an alias of the shared result view
-    public function staffcheckBooking(Request $request)
-    {
-        return $this->admincheckBooking($request);
-    }
-
+    // The scan form without JavaScript: the TicketScanner component picks the reference up and answers
     public function admincheckBooking(Request $request)
     {
-        $request->validate([
-            'reference' => 'required|string',
-        ]);
+        $request->validate(['reference' => 'required|string']);
 
-        // A typed reference may carry stray spaces; a scanned one never does
-        $referenceNumber = trim($request->input('reference'));
-
-        // Find the booking based on the reference number
-        $booking = Booking::where('reference_number', $referenceNumber)->first();
-
-        if ($booking) {
-            // Check if the status is not equal to "Paid"
-            if ($booking->status !== 'Paid') {
-                return back()->withInput()->with('error', 'Booking is not paid.');
-            }
-
-            $passengers = $booking->passengers()->with('seat')->get();
-
-            $schedule = $booking->schedule;
-            
-            // Redirect or return a response as needed
-            return view('admin.scan.sucess', compact('passengers', 'schedule'));
-        }
-
-        // If no booking is found, return back with an error
-        return back()->withInput()->with('error', 'Booking not found.');
+        return redirect()->route('admin.scan')->with('reference', $request->input('reference'));
     }
 
     public function logoUpdate(Request $request)
     {
-        // Validate the request
         $request->validate([
-            'picture-upload' => 'required|image|mimes:png|max:2048', // Only allow PNG files, adjust the validation rules as needed
+            'picture-upload' => 'bail|required|file|mimes:png|max:2048|dimensions:min_width=64,min_height=64,max_width=2048,max_height=2048',
+        ], [
+            'picture-upload.mimes' => 'The logo must be a PNG picture.',
+            'picture-upload.max' => 'The logo must be 2 MB or smaller.',
+            'picture-upload.dimensions' => 'The logo must be between 64 and 2048 pixels wide and high.',
         ]);
 
-        // Handle the file upload
-        if ($request->hasFile('picture-upload')) {
-            $file = $request->file('picture-upload');
-            $fileName = 'tripwise.png'; // Desired file name
+        $png = $this->cleanPng($request->file('picture-upload')->getContent());
 
-            // Delete the old logo
-            if (file_exists(public_path('logo/' . $fileName))) {
-                unlink(public_path('logo/' . $fileName));
-            }
-
-            // Move the new file to the public directory
-            $file->move(public_path('logo'), $fileName);
+        if ($png === null) {
+            return back()->withErrors(['picture-upload' => 'This PNG is damaged or has something hidden in it. Export it again and retry.']);
         }
 
-        // Add any other logic or redirect as needed
-        return redirect()->back()->with('success', 'Logo updated successfully');
+        // Written next to the old logo first, then swapped in, so a failed write never leaves the site without one
+        $temporary = public_path('logo/' . Str::random(16) . '.tmp');
+
+        if (@file_put_contents($temporary, $png) !== strlen($png) || ! @rename($temporary, public_path('logo/tripwise.png'))) {
+            @unlink($temporary);
+
+            return back()->with('error', 'The logo could not be saved, so the old one is still in place. Try again.');
+        }
+
+        return back()->with('success', 'Logo saved. Browsers may show the old tab icon for a while.');
+    }
+
+    /** The picture without its metadata, or null if the file is broken or carries anything after the picture ends. */
+    private function cleanPng(string $bytes): ?string
+    {
+        $clean = "\x89PNG\r\n\x1a\n";
+
+        if (! str_starts_with($bytes, $clean)) {
+            return null;
+        }
+
+        for ($at = 8; $at + 12 <= strlen($bytes); $at += $size) {
+            $size = unpack('N', $bytes, $at)[1] + 12; // length, type and checksum around the data
+            $chunk = substr($bytes, $at, $size);
+            $type = substr($chunk, 4, 4);
+
+            if (strlen($chunk) !== $size || pack('N', crc32(substr($chunk, 4, -4))) !== substr($chunk, -4)) {
+                return null;
+            }
+
+            if (in_array($type, ['IHDR', 'PLTE', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'pHYs', 'IDAT', 'IEND'], true)) {
+                $clean .= $chunk;
+            }
+
+            if ($type === 'IEND') {
+                return $at + $size === strlen($bytes) ? $clean : null;
+            }
+        }
+
+        return null;
     }
 
     public function updateRebookingFee(Request $request)
     {
-        // Validate the request
         $request->validate([
-            'rebooking_fee' => 'required|numeric|min:0|max:999999.99', // column is decimal(8,2)
+            'rebooking_fee' => 'required|numeric|decimal:0,2|min:0|max:999999.99', // column is decimal(8,2)
         ]);
 
-        // Retrieve the fee from the database or create a new one if it doesn't exist
         $fee = Fee::firstOrNew();
-
-        // Update the fee amount
         $fee->rebooking_fee = $request->input('rebooking_fee');
-        
-        // Save the fee to the database
         $fee->save();
 
-        // Add any other logic or redirect as needed
-        return redirect()->back()->with('success', 'Rebooking fee updated successfully');
+        return back()->with('success', 'Rebooking fee saved.');
     }
 
 }

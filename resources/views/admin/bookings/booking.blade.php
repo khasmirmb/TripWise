@@ -1,23 +1,17 @@
-{{-- Bookings list, shared by admin and staff --}}
+{{-- Bookings desk: the list and the opened booking are the BookingsTable Livewire component --}}
 @include('admin.partials.header')
 
-    @php
-        $scope = auth()->user()->type;
-    @endphp
-
-    <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
-        <div class="min-w-0">
-            <h1 class="font-display text-3xl font-bold tracking-tight">Bookings</h1>
-            <p class="mt-1 text-sm text-base-content/60">Online and walk-in bookings, newest first. The list refreshes on its own.</p>
-        </div>
-        <a href="{{ route($scope . '.booking.add') }}" class="btn btn-primary">
-            @include('livewire.fleet.icon', ['name' => 'plus'])
-            Add booking
-        </a>
-    </div>
+    <x-bo.page title="Bookings" class="!pb-0">
+        <x-slot:actions>
+            <a href="{{ route('admin.booking.add') }}" class="btn btn-primary">
+                @include('livewire.fleet.icon', ['name' => 'plus'])
+                New booking
+            </a>
+        </x-slot:actions>
+    </x-bo.page>
 
     @include('admin.components.flash')
 
-    <livewire:bookings-table :scope="$scope" />
+    <livewire:bookings-table />
 
 @include('admin.partials.footer')

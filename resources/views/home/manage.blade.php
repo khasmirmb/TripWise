@@ -1,14 +1,14 @@
 @php
     // The form posts to the same route as the Manage booking page; a miss comes back here with the input kept
     $missed = session('error') && old('booking_reference') !== null;
-    $field = 'h-14 w-full rounded-xl border bg-base-100 px-4 text-lg transition duration-150 ease-out placeholder:text-base-content/35 hover:border-base-content/50 focus:border-base-content focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary';
+    $field = 'h-14 w-full rounded-xl border bg-base-100 px-4 text-lg transition duration-150 ease-out placeholder:text-base-content/60 hover:border-base-content/50 focus:border-base-content focus:outline focus:outline-2 focus:outline-offset-2 focus:outline-primary';
 @endphp
 
     {{-- Manage booking: the lookup itself, shaped like the ticket stub the reference is printed on --}}
     <section id="find-booking" class="border-t border-base-300 bg-base-200">
-        <div class="mx-auto grid max-w-screen-xl items-center gap-10 px-4 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-24">
+        <div class="mx-auto grid max-w-screen-xl grid-cols-[minmax(0,1fr)] items-center gap-10 px-4 py-16 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-16 lg:py-24">
             <div>
-                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl">Already booked?</h2>
+                <h2 class="font-display text-4xl font-extrabold leading-none tracking-tight lg:text-6xl [overflow-wrap:anywhere]">{{ \App\Models\Setting::get('manage_title') }}</h2>
                 <p class="mt-4 max-w-md text-lg text-base-content/70">Enter your booking reference and email to view your trip, choose seats, download your e-ticket or rebook.</p>
                 <p class="mt-4 max-w-md text-base-content/70">The reference is in your confirmation email and on your e-ticket. <a href="{{ route('guide.rebooking') }}" class="link">How rebooking works</a></p>
             </div>

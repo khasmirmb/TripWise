@@ -14,7 +14,7 @@
 
     <p class="mt-5 font-display text-lg font-bold">Contact email</p>
     <p class="mt-2 flex h-12 items-center rounded-xl border-2 px-4 font-semibold transition-colors duration-150"
-        :class="typed.length === sample.length ? 'border-base-content' : 'border-base-300 text-base-content/35'">name@email.com</p>
+        :class="typed.length === sample.length ? 'border-base-content' : 'border-base-300 text-base-content/60'">name@email.com</p>
 
     <button type="button" @click="fill()"
         class="mt-4 flex h-12 w-full items-center justify-center rounded-xl border-2 border-base-300 font-semibold transition duration-150 ease-out hover:border-base-content active:scale-[.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">Fill in an example</button>

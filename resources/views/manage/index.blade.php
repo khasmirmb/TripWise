@@ -31,7 +31,7 @@
         </div>
 
         {{-- The form is the ticket: what you type is printed on its stub.
-             References are always 4 + 11 letters and digits (Booking::newReference) and case matters, so nothing is upper-cased --}}
+             References are 4 + 11 letters and digits (Booking::newReference); Booking::findByReference ignores case and dashes --}}
         <form action="{{ route('booking.manage.find') }}" method="POST"
             x-data="{
                 raw: '', email: @js((string) old('email')), focused: false, help: false, sending: false, dirty: false,
@@ -39,7 +39,8 @@
                 take(value) {
                     this.dirty = true;
                     this.raw = value.replace(/[^A-Za-z0-9]/g, '').slice(0, 15);
-                    this.$refs.reference.value = this.pretty;
+                    // An older reference with another shape is posted just as it was typed
+                    this.$refs.reference.value = this.raw.length === 15 ? this.pretty : value;
                 },
                 get pretty() { return this.raw.length > 4 ? this.raw.slice(0, 4) + '-' + this.raw.slice(4) : this.raw },
                 get emailOk() { return /^\S+@\S+\.\S+$/.test(this.email.trim()) },
@@ -65,7 +66,7 @@
                 </div>
 
                 <label for="booking-reference" class="block font-display text-xl font-bold">Booking reference</label>
-                <p id="reference-hint" class="mt-1 text-base-content/70">15 letters and digits. Type or paste it exactly as shown: capital and small letters are different.</p>
+                <p id="reference-hint" class="mt-1 text-base-content/70">15 letters and digits. Type or paste it: capitals, spaces and dashes do not matter.</p>
 
                 <div class="relative mt-4">
                     {{-- One real field (paste, autofill and screen readers keep working); the cells only draw it --}}
@@ -151,7 +152,7 @@
                 <span class="absolute -right-3 -top-3 size-6 rounded-full border border-base-300 bg-base-200 lg:-bottom-3 lg:-left-3 lg:right-auto lg:top-auto" aria-hidden="true"></span>
 
                 <div class="flex items-center gap-2">
-                    <img src="{{ asset('logo/tripwise.png') }}" alt="" class="size-7">
+                    <img src="{{ \App\Models\Setting::logoUrl() }}" alt="" class="size-9">
                     <span class="font-display text-lg font-extrabold tracking-tight">{{ config('app.name', 'TripWise') }}</span>
                 </div>
 

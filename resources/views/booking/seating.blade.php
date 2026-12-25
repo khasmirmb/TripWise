@@ -22,7 +22,7 @@
 
             <p class="text-sm text-base-content/70">
                 Keep your reference {{ $returnBookId ? 'numbers' : 'number' }}: you can come back to choose seats or download tickets from
-                <a href="{{ route('booking.manage.show') }}" class="link link-primary">Manage Booking</a>.
+                <a href="{{ route('booking.manage.show') }}" class="link link-primary">My booking</a>.
             </p>
         </div>
     </main>

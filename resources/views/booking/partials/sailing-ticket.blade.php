@@ -55,6 +55,10 @@
         @if (! $arrives->isSameDay($departs))
             <p class="mt-3 text-sm text-base-content/70">Arrives {{ $arrives->format('D, M j, Y') }}</p>
         @endif
+        @if (! $void && $sched->isOpen())
+            <p class="mt-4 font-semibold">Be at the port by {{ $sched->stepTime('arrive') }}</p>
+            <p class="text-sm text-base-content/70">Boarding is from {{ $sched->stepTime('boarding') }} to {{ $sched->stepTime('closes') }}.</p>
+        @endif
     </div>
 
     @if ($stub)

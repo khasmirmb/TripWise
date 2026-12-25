@@ -21,7 +21,8 @@ class ComposerServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        View::composer('*', function ($view) {
+        // Only the views that show them: '*' would run the query for every partial and component
+        View::composer(['partials.footer', 'partials.socials', 'contact-us', 'admin.settings.setting'], function ($view) {
             $socials = Social::pluck('url', 'name')->toArray();
             $view->with('socials', $socials);
         });

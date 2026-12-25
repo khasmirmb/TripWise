@@ -11,7 +11,7 @@ use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 /**
- * Passengers of one booking with their seats, on the admin and staff edit-booking page.
+ * Passengers of one booking with their seats, on the edit-booking page.
  * The deck plan refreshes on every poll; a seat change is claimed atomically.
  */
 class BookingSeats extends Component
@@ -21,30 +21,38 @@ class BookingSeats extends Component
     #[Locked]
     public int $bookingId;
 
-    /** Passenger id => seat id picked in the dropdown, not saved until "Change" is pressed. */
-    public array $choice = [];
-
     public string $notice = '';
 
-    /** $seat is the seat tapped on the deck plan; without it the seat picked in $choice is used. */
-    public function change(int $passengerId, ?int $seat = null): void
+    protected function ability(): string
+    {
+        return 'bookings';
+    }
+
+    /** Why this booking's seats cannot be changed now, or null. */
+    private function closedBecause(Booking $booking): ?string
+    {
+        return match (true) {
+            $booking->status === 'Canceled' => 'This booking is cancelled, so it holds no seats.',
+            // An unpaid booking lapses on its own; a seat claimed for it would stay taken
+            $booking->status !== 'Paid' => 'Seats can be chosen once this booking is paid.',
+            $booking->schedule->schedule_status === 'Canceled' => 'This sailing was cancelled. Move the booking to another sailing first.',
+            BookingsTable::readOnly($booking) => 'This trip has departed or boarding has started. Only an administrator can change its seats.',
+            default => null,
+        };
+    }
+
+    /** The clerk tapped a seat on the deck plan for this passenger. */
+    public function change(int $passengerId, int $seatId): void
     {
         $this->resetErrorBag();
         $this->notice = '';
 
-        $picked = $seat ?? $this->choice[$passengerId] ?? 0;
-        $seatId = is_numeric($picked) ? (int) $picked : 0;
-        unset($this->choice[$passengerId]);
-
-        // Nothing selected: nothing to do
-        if (! $seatId) {
-            return;
-        }
-
         $error = DB::transaction(function () use ($passengerId, $seatId) {
-            // Row lock, so two requests cannot each claim a seat for the same passenger
+            // Row locks, booking first like AdminBookingController::updateBooking(): it cannot be cancelled or
+            // moved half way, and two requests cannot each claim a seat for the same passenger
+            $booking = Booking::lockForUpdate()->findOrFail($this->bookingId);
             $passenger = Passenger::where('id', $passengerId)
-                ->where('booking_id', $this->bookingId)
+                ->where('booking_id', $booking->id)
                 ->lockForUpdate()
                 ->first();
 
@@ -52,8 +60,8 @@ class BookingSeats extends Component
                 return 'That passenger is not on this booking.';
             }
 
-            if ($passenger->booking->status === 'Canceled') {
-                return 'This booking is cancelled, so it cannot hold seats.';
+            if ($closed = $this->closedBecause($booking)) {
+                return $closed;
             }
 
             if ($passenger->seat_id == $seatId) {
@@ -63,7 +71,7 @@ class BookingSeats extends Component
             // The conditional update is the claim: only one request can turn a free seat
             // of this trip and class into a booked one
             $claimed = Seat::where('id', $seatId)
-                ->where('schedule_id', $passenger->booking->schedule_id)
+                ->where('schedule_id', $booking->schedule_id)
                 ->where('class', $passenger->accommodation)
                 ->where('seat_status', 'available')
                 ->update(['seat_status' => 'booked']);
@@ -99,28 +107,17 @@ class BookingSeats extends Component
         // The number printed on a seat this booking holds: its passenger's place in the list
         $marks = $booking->passengers->values()->pluck('seat_id')->filter()->flip()->map(fn ($i) => $i + 1);
 
-        // One deck per class, dearest class on top (the same drawing as the public seat picker)
-        $order = $booking->schedule->ferries->fares->sortByDesc('price')->pluck('type')->values();
-        $classes = Seat::where('schedule_id', $booking->schedule_id)->orderBy('id')->get()->groupBy('class')
-            ->sortBy(fn ($seats, $class) => ($at = $order->search($class)) === false ? PHP_INT_MAX : $at);
-
-        $decks = $classes->keys()->map(fn ($class, $i) => [
-            'name' => match (true) {
-                $i === $classes->count() - 1 => 'Main deck',
-                $i === 0 => 'Upper deck',
-                default => 'Deck ' . ($classes->count() - $i),
-            },
-            'class' => $class,
-            'seats' => $classes[$class]->map(fn ($seat) => [
+        $decks = $booking->schedule->ferries->deckPlan(Seat::where('schedule_id', $booking->schedule_id)->orderBy('id')->get()->groupBy('class')
+            ->map(fn ($seats) => $seats->map(fn ($seat) => [
                 'id' => $seat->id,
                 'number' => $seat->seat_number,
                 'state' => $marks->has($seat->id) ? 'yours' : ($seat->seat_status === 'available' ? 'available' : 'taken'),
                 'mark' => $marks[$seat->id] ?? null,
-            ]),
-        ]);
+            ])));
 
         return view('livewire.booking-seats', [
             'booking' => $booking,
+            'closed' => $this->closedBecause($booking),
             'decks' => $decks,
         ]);
     }

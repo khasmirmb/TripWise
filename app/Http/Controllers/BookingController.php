@@ -9,9 +9,9 @@ use App\Models\Ports;
 use App\Models\Schedules;
 use App\Models\Seat;
 use App\Services\PaymentGateway;
-use Carbon\Carbon;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class BookingController extends Controller
@@ -28,7 +28,7 @@ class BookingController extends Controller
             'depart_date', 'return_date',
             'dep_sched_id', 'dep_sched_type', 'dep_sched_price',
             'ret_sched_id', 'ret_sched_type', 'ret_sched_price',
-            'checkout_id', 'cargo',
+            'dep_classes', 'ret_classes', 'checkout_id', 'cargo', 'id_checks',
         ]);
 
         return view('booking.index', ['ports' => Ports::all()]);
@@ -54,10 +54,10 @@ class BookingController extends Controller
             'email' => 'required|email',
         ]);
 
-        $booking = Booking::where('reference_number', $request->input('booking_reference'))->first();
+        $booking = Booking::findByReference($request->input('booking_reference'));
 
         // One message for both failures, so the form cannot be used to probe which references exist.
-        if (! $booking || strcasecmp($booking->contactPerson->email, $request->input('email')) !== 0) {
+        if (! $booking || strcasecmp(trim((string) $booking->contactPerson?->email), $request->input('email')) !== 0) {
             return redirect()->back()->withInput()->with('error', 'No booking matches that reference number and email.');
         }
 
@@ -71,27 +71,67 @@ class BookingController extends Controller
     {
         $booking = Booking::find($id);
 
-        return $booking && hash_equals($booking->reference_number, (string) $reference) ? $booking : null;
+        return $booking?->matchesReference((string) $reference) ? $booking : null;
+    }
+
+    // Not back(): the page before may be opened by the same outdated reference, and would loop
+    private function notFound()
+    {
+        return redirect()->route('booking.manage.show')->with('error', 'Booking not found. Please look it up again with its current reference number.');
     }
 
     /**
-     * Schedules a booking may be moved to: same route and ferry (so the same fare), not yet departed.
+     * Sailings a booking may be moved to right now, one month at a time: Booking::rebookBlockedBecause() decides.
+     * `months` counts every sailing of the route by 'Y-m', with room or not. Without a month asked for, it is the
+     * first one with room, from the month of the present sailing on.
      */
-    private function rebookOptions(Booking $booking)
+    private function rebookOptions(Booking $booking, ?string $asked): array
     {
-        $current = $booking->schedule;
-        $now = Carbon::now('Asia/Manila');
+        $options = ['months' => collect(), 'month' => null, 'sched_list' => collect(), 'seatsLeft' => []];
 
-        return Schedules::where('departure_port', $current->departure_port)
-            ->where('arrival_port', $current->arrival_port)
-            ->where('ferry_id', $current->ferry_id)
-            ->where(fn ($q) => $q
-                ->where('departure_date', '>', $now->toDateString())
-                ->orWhere(fn ($q) => $q
-                    ->where('departure_date', $now->toDateString())
-                    ->where('departure_time', '>', $now->toTimeString())))
-            ->orderBy('departure_date')
-            ->orderBy('departure_time');
+        if ($booking->rebookBlockedBecause()) {
+            return $options;
+        }
+
+        $present = substr($booking->schedule->departure_date, 0, 7);
+        $route = Schedules::openOnline()
+            ->where('departure_port', $booking->schedule->departure_port)
+            ->where('arrival_port', $booking->schedule->arrival_port)
+            ->where('ferry_id', $booking->schedule->ferry_id)
+            ->whereKeyNot($booking->schedule_id);
+        $options['months'] = $months = (clone $route)->pluck('departure_date')->countBy(fn ($date) => substr($date, 0, 7));
+
+        [$earlier, $later] = $months->keys()->partition(fn ($month) => $month < $present);
+        $try = $months->has((string) $asked) ? [$asked] : $later->concat($earlier->reverse());
+
+        foreach ($try as $month) {
+            $sailings = (clone $route)->with('ferries.fares')->whereBetween('departure_date', ["$month-01", date('Y-m-t', strtotime("$month-01"))])->get();
+            $seatsLeft = Schedules::seatsLeft($sailings);
+            $room = BookingCargo::room($sailings);
+            $open = $sailings->filter(fn ($sailing) => ! $booking->rebookBlockedBecause($sailing, $seatsLeft, $room))->values();
+
+            if ($open->isNotEmpty() || ! $options['month']) {
+                $options = ['month' => $month, 'sched_list' => $open, 'seatsLeft' => $seatsLeft] + $options;
+            }
+            if ($open->isNotEmpty()) {
+                break;
+            }
+        }
+
+        return $options;
+    }
+
+    /**
+     * Booking::rebookBlockedBecause(), and what Settings closes to customers. Those two are not in there:
+     * a fee that was already being paid must still settle.
+     */
+    private function blockedBecause(Booking $booking, ?Schedules $to = null): ?string
+    {
+        return $booking->rebookBlockedBecause($to) ?? match (true) {
+            ! PaymentGateway::methods() => 'The rebooking fee cannot be paid online right now. Please ask at the port ticket counter to move your trip.',
+            $to && ! $to->isOpenOnline() => 'Online booking for that sailing has closed. Please choose another sailing.',
+            default => null,
+        };
     }
 
     /**
@@ -100,7 +140,7 @@ class BookingController extends Controller
     public function bookingSeat($booking, $reference)
     {
         if (! $booking = $this->ownedBooking($booking, $reference)) {
-            return back()->with('error', 'Booking not found.');
+            return $this->notFound();
         }
 
         $payment = $booking->payment;
@@ -119,20 +159,19 @@ class BookingController extends Controller
     /**
      * Rebooking: choose a new schedule.
      */
-    public function bookingRebook($booking, $reference, $schedule)
+    public function bookingRebook(Request $request, $booking, $reference, $schedule)
     {
-        if (! $booking = $this->ownedBooking($booking, $reference)) {
-            return back()->with('error', 'Booking not found.');
-        }
+        $booking = $this->ownedBooking($booking, $reference);
 
-        if ($booking->schedule->schedule_number != $schedule) {
-            return back()->with('error', 'Schedule Number not the same.');
+        if (! $booking || $booking->schedule->schedule_number != $schedule) {
+            return $this->notFound();
         }
 
         $schedule = $booking->schedule;
-        $sched_list = $this->rebookOptions($booking)->get();
+        $month = $request->query('month');
+        $blocked = $this->blockedBecause($booking); // why nothing is on offer, when it is the booking itself
 
-        return view('manage.rebook', compact('booking', 'schedule', 'sched_list'));
+        return view('manage.rebook', compact('booking', 'schedule', 'blocked') + $this->rebookOptions($booking, is_string($month) ? $month : null));
     }
 
     /**
@@ -142,15 +181,20 @@ class BookingController extends Controller
     {
         $request->validate(['schedule' => 'required|integer']);
 
-        if (! $booking = $this->ownedBooking($booking, $reference)) {
-            return back()->with('error', 'Booking not found.');
+        $booking = $this->ownedBooking($booking, $reference);
+
+        if (! $booking || $booking->schedule->schedule_number != $schedule) {
+            return $this->notFound();
         }
 
-        if ($booking->schedule->schedule_number != $schedule) {
-            return back()->with('error', 'Schedule Number not the same.');
+        $schedule = Schedules::findOrFail($request->input('schedule'));
+
+        if ($blocked = $this->blockedBecause($booking, $schedule)) {
+            // Back to the list, which shows only the sailings still possible
+            return redirect()->route('booking.rebook', [$booking->id, $booking->reference_number, $booking->schedule->schedule_number])
+                ->with('error', $blocked);
         }
 
-        $schedule = $this->rebookOptions($booking)->findOrFail($request->input('schedule'));
         $fee = Fee::firstOrNew();
 
         return view('manage.payment', compact('booking', 'schedule', 'fee'));
@@ -162,28 +206,25 @@ class BookingController extends Controller
     public function processPayment(Request $request, $booking, $schedule)
     {
         $request->validate([
-            'payment_method' => ['required', Rule::in(PaymentGateway::METHODS)],
+            'payment_method' => ['required', Rule::in(PaymentGateway::methods())],
             'reference' => 'required|string',
-        ]);
+        ], ['payment_method.in' => 'That way to pay is not available right now. Please choose another one.']);
 
         if (! $booking = $this->ownedBooking($booking, $request->input('reference'))) {
-            return back()->with('error', 'Booking not found.');
+            return $this->notFound();
         }
 
-        // Otherwise paying just the rebooking fee would be the way to get an unpaid trip.
-        if ($booking->status !== 'Paid') {
-            return back()->with('error', 'Only paid bookings can be rebooked.');
-        }
+        // Locked, so a seat sale or a boarding scan under way finishes before this looks.
+        // Booking before sailing, the order PaymentGateway::settle() locks them in.
+        [$schedule, $blocked] = DB::transaction(function () use ($booking, $schedule) {
+            $locked = Booking::lockForUpdate()->find($booking->id);
+            $to = Schedules::lockForUpdate()->find($schedule);
 
-        if (! $schedule = $this->rebookOptions($booking)->find($schedule)) {
-            return back()->with('error', 'Schedule not found.');
-        }
+            return [$to, $to && $locked ? $this->blockedBecause($locked, $to) : 'That sailing is no longer available. Please choose another sailing.'];
+        });
 
-        // The booking's vehicles move with it, so the new sailing needs deck space for them.
-        $vehicles = $booking->cargoLines()->where('category', 'vehicle')->sum('quantity');
-
-        if ($vehicles && BookingCargo::vehiclesOn($schedule->id) + $vehicles > $schedule->ferries->vehicle_capacity) {
-            return back()->with('error', 'The vehicle deck on that sailing is full. Please choose another sailing.');
+        if ($blocked) {
+            return back()->with('error', $blocked);
         }
 
         $method = $request->input('payment_method');
@@ -198,7 +239,7 @@ class BookingController extends Controller
             route('booking.manage.show'),
         );
 
-        session(['checkout_id' => $checkout->id, 'booking_id' => $booking->id]);
+        session(['checkout_id' => $checkout->id]);
 
         return redirect()->away($checkout->checkout_url);
     }
@@ -210,9 +251,18 @@ class BookingController extends Controller
     {
         $checkout = PaymentGateway::retrieve(session('checkout_id'));
 
-        // Normally the webhook has settled it already; this covers a late webhook.
-        if (! $checkout || ! PaymentGateway::settle($checkout) || ! $booking = Booking::find(session('booking_id'))) {
+        if (($checkout->metadata->type ?? '') !== 'rebook' || $checkout->status !== 'paid') {
             return redirect()->route('booking.manage.show')->with('error', 'The rebooking payment was not completed.');
+        }
+
+        // Normally the webhook has settled it already; this covers a late webhook.
+        $settled = PaymentGateway::settle($checkout);
+        $booking = Booking::find($checkout->metadata->booking_id);
+
+        // The sailing can fill up, or the ticket be used, while the customer is at the gateway
+        if (! $settled || $booking?->schedule_id != $checkout->metadata->schedule_id) {
+            return redirect()->route('booking.manage.show')
+                ->with('error', 'Your payment was received, but your booking could not be moved to that sailing. Your trip has not changed. Please contact us about your payment.');
         }
 
         // settle() issued a new reference number for the rebooked trip.

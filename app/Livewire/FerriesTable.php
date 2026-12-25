@@ -2,48 +2,82 @@
 
 namespace App\Livewire;
 
+use App\Livewire\Concerns\BackOfficeTable;
 use App\Models\Ferries;
+use App\Models\Ports;
+use App\Models\Schedules;
 use Livewire\Attributes\Url;
 use Livewire\Component;
-use Livewire\WithPagination;
 
+/** The fleet: a list of vessels, and the page of the chosen one below it. */
 class FerriesTable extends Component
 {
-    use WithPagination;
+    use BackOfficeTable;
 
     #[Url(as: 'q', except: '')]
     public string $search = '';
 
-    public function mount(): void
+    // Id of the vessel whose page is open; anything unknown is the first of the list.
+    // Untyped: the address bar can put any text here.
+    #[Url(as: 'vessel', except: 0)]
+    public $ship = 0;
+
+    protected function ability(): string
     {
-        $this->authorizeAdmin();
+        return 'fleet';
     }
 
-    public function updatedSearch(): void
+    // A method, not $set: what the address keeps counts as a filter and would go back to page 1
+    public function show(int $id): void
     {
-        $this->resetPage();
+        $this->ship = $id;
     }
 
     public function render()
     {
-        // Runs on every request, so a session that lost the role stops getting data
-        $this->authorizeAdmin();
+        $term = trim(mb_substr($this->search, 0, 100));
 
-        $term = trim($this->search);
+        $ferries = $this->paged(Ferries::query()
+            ->when($term !== '', fn ($query) => $query->where('name', 'like', "%{$term}%"))
+            ->orderBy('name'));
 
-        $ferries = Ferries::with('fares')
-            ->withCount('schedules')
-            ->when($term !== '', fn ($query) => $query->where(fn ($query) => $query
-                ->where('name', 'like', "%{$term}%")
-                ->orWhere('capacity', 'like', "%{$term}%")))
-            ->orderBy('id', 'desc')
-            ->paginate(10);
+        // The open vessel stays when the list is on another page
+        $ferry = (is_numeric($this->ship) ? Ferries::find($this->ship) : null) ?? $ferries->first();
+        $ferry?->load('fares')->loadCount('schedules');
 
-        return view('livewire.ferries-table', compact('ferries'));
+        $sailings = $ferry
+            ? Schedules::upcoming()->where('ferry_id', $ferry->id)->limit(8)->get()
+                ->each->setRelation('ferries', $ferry)
+            : collect();
+
+        return view('livewire.ferries-table', [
+            'ferries' => $ferries,
+            'ferry' => $ferry,
+            'fleetSize' => $term === '' ? $ferries->total() : Ferries::count(),
+            'crossings' => Ports::crossings()->groupBy('ferry_id'),
+            'sailings' => $sailings,
+            'seatsLeft' => Schedules::seatsLeft($sailings),
+            'today' => $this->today(),
+        ]);
     }
 
-    private function authorizeAdmin(): void
+    /**
+     * What each vessel is doing by the timetable, [ferry id => text]: at sea, or still to leave today.
+     * Never a live position.
+     */
+    private function today()
     {
-        abort_unless(auth()->user()?->type === 'admin', 403);
+        $now = now('Asia/Manila');
+
+        return Schedules::where('schedule_status', '!=', 'Canceled')
+            ->where('departure_date', '<=', $now->toDateString())
+            ->where('arrival_date', '>=', $now->toDateString())
+            ->orderBy('departure_date')->orderBy('departure_time')
+            ->get()
+            ->filter(fn ($sailing) => NextSailings::at($sailing->arrival_date, $sailing->arrival_time)->gt($now))
+            ->unique('ferry_id')
+            ->mapWithKeys(fn ($sailing) => [$sailing->ferry_id => $sailing->departsAt()->lte($now)
+                ? 'At sea, due in ' . Ports::place($sailing->arrival_port) . ' at ' . date('g:i A', strtotime($sailing->arrival_time))
+                : 'Leaves ' . Ports::place($sailing->departure_port) . ' today at ' . $sailing->departsAt()->format('g:i A')]);
     }
 }

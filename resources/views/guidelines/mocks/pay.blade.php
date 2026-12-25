@@ -37,8 +37,8 @@
     </dl>
     @endif
 
-    <p class="mt-3 text-sm text-base-content/70" x-show="pay === 'counter'">The booking stays pending until you pay at the port ticket office.</p>
-    <p class="mt-3 text-sm text-base-content/70" x-show="pay !== 'counter'">You continue to the payment page of <span x-text="methods[pay]"></span>.</p>
+    <p class="mt-3 text-sm text-base-content/70" x-show="pay === 'counter'">Your places are held for {{ $counterHold }}, or until the ferry leaves if that is sooner. Pay at the port ticket office before then.</p>
+    <p class="mt-3 text-sm text-base-content/70" x-show="pay !== 'counter'">You continue to the payment page of <span x-text="methods[pay]"></span>.@if ($kind === 'booking') Your places are held for {{ $onlineHold }}. @endif</p>
 
     <button type="button" @click="go(step + 1)" class="{{ $advance }}">{{ $kind === 'booking' ? 'Confirm booking' : 'Proceed to payment' }}</button>
 </div>
